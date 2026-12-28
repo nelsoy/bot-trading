@@ -1,5 +1,5 @@
 """Actualización desde GitHub: descarga, verifica, respalda y reemplaza. Nunca toca datos_bot."""
-import hashlib, json, os, re, shutil, urllib.error, urllib.request
+import hashlib, json, os, re, shutil, time, urllib.error, urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 FUENTE = os.environ.get("BOT_FUENTE", "https://raw.githubusercontent.com/nelsoy/bot-trading/main/")
@@ -83,7 +83,14 @@ def aplicar(nuevos):
         os.makedirs(os.path.dirname(destino), exist_ok=True)
         with open(destino + ".tmp", "wb") as f:
             f.write(b)
-        os.replace(destino + ".tmp", destino)
+        for i in range(20):  # el antivirus de Windows puede retener el archivo un instante
+            try:
+                os.replace(destino + ".tmp", destino)
+                break
+            except PermissionError:
+                if i == 19:
+                    raise
+                time.sleep(0.25)
 
 
 def confirmar():

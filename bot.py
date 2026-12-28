@@ -1,5 +1,5 @@
 """Bot de trading SIMULADO. Abre el panel en el navegador."""
-import json, os, secrets, sys, threading, webbrowser
+import json, os, secrets, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from urllib.parse import parse_qs, urlsplit
@@ -98,9 +98,14 @@ class Panel(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     url = f"http://127.0.0.1:{PUERTO}/"
-    try:
-        srv = Servidor(("127.0.0.1", PUERTO), Panel)
-    except OSError:
+    srv = None
+    for _ in range(60 if os.path.exists(actualizar.PENDIENTE) else 1):  # tras actualizar, Windows puede tardar en soltar el puerto
+        try:
+            srv = Servidor(("127.0.0.1", PUERTO), Panel)
+            break
+        except OSError:
+            time.sleep(0.5)
+    if not srv:
         print("El bot ya está abierto. Abriendo el panel:", url)
         webbrowser.open(url)
         sys.exit(0)
