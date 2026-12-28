@@ -29,6 +29,18 @@ def cotizacion(par):
     return {"bid": compra, "ask": venta, "precio": float(d["price"])}
 
 
+_cortas = {}
+
+
+def cortas(par, seg):
+    """Las últimas 300 velas de pocos minutos, solo para mirar el gráfico. La última todavía se está formando."""
+    t, v = _cortas.get((par, seg), (0, None))
+    if time.time() - t > 5:
+        v = sorted([int(x[0]), float(x[3]), float(x[2]), float(x[1]), float(x[4]), float(x[5])] for x in pedir(f"/products/{par}/candles?granularity={seg}", 2))
+        _cortas[(par, seg)] = (time.time(), v)
+    return v
+
+
 def _iso(t):
     return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 

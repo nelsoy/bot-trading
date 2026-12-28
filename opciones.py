@@ -37,6 +37,11 @@ class Alpaca:
     def reloj(self):
         return self.pedir(RELOJ, "/v2/clock")
 
+    def historia(self, simbolos, dias, reloj):
+        """Velas diarias ya cerradas, con dividendos y divisiones."""
+        hoy, fin = reloj["timestamp"][:10], not reloj["is_open"] and int(reloj["timestamp"][11:13]) * 60 + int(reloj["timestamp"][14:16]) >= 980
+        return {s: [b for b in v if b[5] < hoy or b[5] == hoy and fin] for s, v in self.velas(simbolos, dias, "all").items()}
+
     def acciones(self, simbolos):
         return self.pedir(DATOS, "/v2/stocks/snapshots", symbols=",".join(simbolos), feed="iex")
 
@@ -527,7 +532,7 @@ class Opciones:
         if len(v) < 60:
             raise ValueError("todavía no hay suficientes precios de " + sim)
         m, _, _, _ = niveles(v)
-        S, x, n = self.cot.get(sim), v[-1][4], 120
+        S, x, n = self.cot.get(sim), v[-1][4], 250
         # el nivel que cuenta para el próximo cierre incluye la última vela cerrada
         alto = [max(b[2] for b in v[max(0, i - 19):i + 1]) for i in range(len(v))]
         bajo = [min(b[3] for b in v[max(0, i - 19):i + 1]) for i in range(len(v))]

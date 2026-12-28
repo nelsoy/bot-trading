@@ -1,0 +1,436 @@
+"""Pruebas con datos históricos, aparte de las cuentas simuladas. Prueba variantes sin parar y descarta las que solo tuvieron suerte.
+
+Cada mercado se parte por fechas: búsqueda (60 %), validación (20 %) y examen (20 %). El examen se abre solo para unas pocas
+finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada finalista queda congelada y se sigue con precios nuevos."""
+import csv, hashlib, json, math, os, random, threading, time, traceback
+from datetime import datetime
+
+import datos, torneo
+
+RONDA, SEMANA = 250, 7 * 86400
+CALOR = 260  # días de precios que cada activo necesita antes de contar
+ESPACIO = {
+    "ruptura": {"ent": [20, 30, 40, 48, 55, 80, 120, 160, 200], "sal": [10, 15, 20, 24, 40, 60, 80], "media": [0, 50, 100, 200, 400], "k": [0, 2, 3, 4, 6]},
+    "cruce": {"r": [5, 10, 20, 30, 50], "x": [2, 3, 4, 6]},
+    "supertrend": {"n": [7, 10, 14, 20, 30], "k": [2, 3, 4, 5, 6]},
+    "impulso": {"n": [20, 40, 60, 90, 120, 180, 250]},
+    "bandas": {"n": [20, 35, 50, 100], "k": [1, 1.5, 2, 2.5]},
+    "rebote": {"n": [2, 3, 5, 14], "bajo": [5, 10, 20, 30], "sale": [5, 10, 20], "media": [100, 200]},
+}
+COMUN = {"vol": [0, 15, 25, 40], "reg": [0, 1]}
+ACTUAL = {"Cripto": {"fam": "ruptura", "marco": "6h", "ent": 48, "sal": 24, "media": 200, "k": 3, "vol": 0, "reg": 0},
+          "Bolsa": {"fam": "ruptura", "marco": "1d", "ent": 20, "sal": 10, "media": 50, "k": 3, "vol": 0, "reg": 0}}
+# reglas conocidas de los repositorios de GitHub revisados: la búsqueda arranca por ellas y las va variando
+SEMILLAS = [{"fam": "ruptura", "ent": 20, "sal": 10, "media": 0, "k": 2}, {"fam": "ruptura", "ent": 55, "sal": 20, "media": 0, "k": 2},
+            {"fam": "cruce", "r": 50, "x": 4}, {"fam": "cruce", "r": 20, "x": 4}, {"fam": "supertrend", "n": 10, "k": 3}, {"fam": "impulso", "n": 250},
+            {"fam": "impulso", "n": 90}, {"fam": "bandas", "n": 20, "k": 2}, {"fam": "rebote", "n": 2, "bajo": 10, "sale": 5, "media": 200}]
+GUIA = {"Cripto": "BTC-USD", "Bolsa": "SPY"}
+
+
+def clave(p):
+    return hashlib.sha1(json.dumps(p, sort_keys=True).encode()).hexdigest()[:10]
+
+
+def nombre(p):
+    t = {"ruptura": lambda: f"Ruptura {p['ent']}/{p['sal']}" + (f", media {p['media']}" if p["media"] else "") + (f", stop {p['k']} ATR" if p["k"] else ""),
+         "cruce": lambda: f"Cruce de medias {p['r']}/{p['r'] * p['x']}", "supertrend": lambda: f"Supertrend {p['n']}/{p['k']}",
+         "impulso": lambda: f"Impulso de {p['n']} velas", "bandas": lambda: f"Bandas {p['n']}/{p['k']}",
+         "rebote": lambda: f"Rebote RSI {p['n']} bajo {p['bajo']}, sale en media {p['sale']}, filtro {p['media']}"}[p["fam"]]()
+    return t + (", velas de 6 h" if p["marco"] == "6h" else ", velas de 1 día") + (f", riesgo {p['vol']} %" if p["vol"] else "") + (", solo con mercado al alza" if p["reg"] else "")
+
+
+def al_azar(z, mercado):
+    f = z.choice(list(ESPACIO))
+    p = {"fam": f, "marco": z.choice(["6h", "1d"]) if mercado == "Cripto" else "1d"}
+    p.update({k: z.choice(v) for k, v in {**ESPACIO[f], **COMUN}.items()})
+    return p
+
+
+def vecina(z, p, mercado):
+    """Cambia un solo valor al de al lado."""
+    q, esp = dict(p), {**ESPACIO[p["fam"]], **COMUN}
+    if mercado == "Cripto" and z.random() < 0.1:
+        q["marco"] = "1d" if p["marco"] == "6h" else "6h"
+        return q
+    k = z.choice(list(esp))
+    v = esp[k]
+    i = v.index(p[k]) if p[k] in v else 0
+    q[k] = v[max(0, min(len(v) - 1, i + z.choice([-1, 1])))]
+    return q
+
+
+def valida(p):
+    return p["fam"] != "ruptura" or p["sal"] <= p["ent"]
+
+
+def pesos(p, v, anual, alza):
+    """Parte del dinero invertida al cierre de cada vela, usando solo lo que ya se sabía."""
+    c, f = [b[4] for b in v], p["fam"]
+    if f == "ruptura":
+        w = torneo.ruptura(v, p["ent"], p["sal"], p["media"], 14 if p["k"] else 0, p["k"])
+    elif f == "cruce":
+        a, b = torneo.ema(c, p["r"]), torneo.ema(c, p["r"] * p["x"])
+        w = [1.0 if x > y else 0.0 for x, y in zip(a, b)]
+    elif f == "supertrend":
+        w = torneo.supertrend(v, p["n"], p["k"])
+    elif f == "impulso":
+        w = [1.0 if i >= p["n"] and c[i] > c[i - p["n"]] else 0.0 for i in range(len(c))]
+    elif f == "bandas":
+        n, m, s2 = p["n"], torneo.sma(c, p["n"]), torneo.sma([x * x for x in c], p["n"])
+        d = [math.sqrt(max(0, b - a * a)) if a is not None else 0 for a, b in zip(m, s2)]
+        w = torneo.estados(len(c), lambda i: i >= n and c[i] > m[i] + p["k"] * d[i], lambda i: m[i] is None or c[i] < m[i])
+    else:
+        g = q = 0.0
+        r, n = [], p["n"]
+        for i in range(len(c)):
+            d = c[i] - c[i - 1] if i else 0
+            g, q = (g * (n - 1) + max(d, 0)) / n, (q * (n - 1) + max(-d, 0)) / n
+            r.append(100 * g / (g + q) if g + q else 50)
+        l, s = torneo.sma(c, p["media"]), torneo.sma(c, p["sale"])
+        w = torneo.estados(len(c), lambda i: l[i] is not None and c[i] > l[i] and r[i] <= p["bajo"], lambda i: s[i] is not None and c[i] > s[i] and r[i] > p["bajo"])
+    if p["reg"]:
+        w = [x if alza.get(b[0] // 86400 - (1 if p["marco"] == "6h" else 0), False) else 0.0 for x, b in zip(w, v)]
+    if p["vol"]:
+        por, var, w2, u = anual * (4 if p["marco"] == "6h" else 1), None, [], 0.0
+        for i, x in enumerate(w):
+            r = c[i] / c[i - 1] - 1 if i else 0
+            var = r * r if var is None else var + 2 / 36 * (r * r - var)
+            m = min(1.0, x * p["vol"] / 100 / (math.sqrt(var * por) or 1)) if x else 0.0
+            if m == 0 or abs(m - u) > 0.10:
+                u = m
+            w2.append(u)
+        w = w2
+    return w
+
+
+def medir(r, anual):
+    return {k: round(v, 3) for k, v in torneo.medir(r, anual).items()} if len(r) > 5 else {"anual_pct": 0, "caida_pct": 0, "sharpe": 0}
+
+
+class Mercado:
+    """Precios de un mercado y la cuenta de cualquier variante sobre ellos."""
+
+    def __init__(self, nom, por_marco, anual, costo):
+        self.nom, self.v, self.anual, self.costo = nom, por_marco, anual, costo
+        dia = por_marco["1d"]
+        g = dia[GUIA[nom]]
+        m = torneo.sma([b[4] for b in g], 200)
+        self.alza = {b[0] // 86400: m[i] is not None and b[4] > m[i] for i, b in enumerate(g)}
+        self.vale = {s: x[CALOR][0] // 86400 for s, x in dia.items() if len(x) > CALOR + 100}
+        self.fechas = sorted({b[0] // 86400 for s, x in dia.items() if s in self.vale for b in x if b[0] // 86400 >= self.vale[s]})
+
+    def diario(self, p):
+        """Rendimiento de cada día repartiendo igual entre los activos que ya contaban; y el día de cada compra."""
+        suma, n, compras = {}, {}, []
+        for s, ini in self.vale.items():
+            v = self.v[p["marco"]][s]
+            w = pesos(p, v, self.anual, self.alza)
+            for d, x in torneo.rendir(v, w, self.costo)[0].items():
+                if d >= ini:
+                    suma[d], n[d] = suma.get(d, 0) + x, n.get(d, 0) + 1
+            compras += [v[i][0] // 86400 for i in range(1, len(v)) if w[i] > 0 and w[i - 1] == 0 and v[i][0] // 86400 >= ini]
+            time.sleep(0.01)  # deja respirar al panel y a la vigilancia de stops
+        return [suma.get(d, 0) / n.get(d, 1) for d in self.fechas], compras
+
+    def mantener(self):
+        suma, n = {}, {}
+        for s, ini in self.vale.items():
+            for d, x in torneo.rendir(self.v["1d"][s], [1.0] * len(self.v["1d"][s]), self.costo)[0].items():
+                if d >= ini:
+                    suma[d], n[d] = suma.get(d, 0) + x, n.get(d, 0) + 1
+        return [suma.get(d, 0) / n.get(d, 1) for d in self.fechas]
+
+    def operaciones(self, p, hasta=10 ** 9, cuantas=25):
+        """Compras y ventas simuladas, solo hasta el día que se puede enseñar."""
+        out = []
+        for s, ini in self.vale.items():
+            v = self.v[p["marco"]][s]
+            w, ab = pesos(p, v, self.anual, self.alza), None
+            for i in range(1, len(v)):
+                if ab is None and w[i - 1] > 0:
+                    ab = (v[i][0], v[i][1])
+                elif ab and w[i - 1] == 0:
+                    if ab[0] // 86400 >= ini:
+                        out.append([s, ab[0], ab[1], v[i][0], v[i][1], ((v[i][1] / ab[1]) * (1 - self.costo) ** 2 - 1) * 100])
+                    ab = None
+            if ab:
+                out.append([s, ab[0], ab[1], None, v[-1][4], ((v[-1][4] / ab[1]) * (1 - self.costo) ** 2 - 1) * 100])
+        if hasta < 10 ** 9:
+            out = [o for o in out if o[3] and o[3] // 86400 < hasta]
+        cer = [o[5] for o in out if o[3]]
+        out.sort(key=lambda o: -(o[3] or 1e12))
+        return {"n": len(cer), "aciertos_pct": 100 * sum(x > 0 for x in cer) / len(cer) if cer else None,
+                "media_pct": sum(cer) / len(cer) if cer else None, "ultimas": out[:cuantas]}
+
+
+class Investigador:
+    def __init__(self, carpeta, sim):
+        self.carpeta, self.sim, self.archivo = carpeta, sim, os.path.join(carpeta, "pruebas.json")
+        self.lock, self.m, self.error, self.estado_txt, self.cargado = threading.RLock(), {}, None, "Preparando", 0
+        self.z, self.base, self.despertar = random.Random(), {}, threading.Event()
+        self.e = {"buscando": True, "mercados": {}}
+        try:
+            with open(self.archivo, encoding="utf-8") as f:
+                self.e = json.load(f)
+        except FileNotFoundError:
+            pass
+        except ValueError:
+            os.replace(self.archivo, self.archivo + f".danado-{int(time.time())}")
+
+    def guardar(self):
+        with self.lock:
+            txt = json.dumps(self.e, ensure_ascii=False)
+        with open(self.archivo + ".tmp", "w", encoding="utf-8") as f:
+            f.write(txt)
+        for _ in range(20):
+            try:
+                return os.replace(self.archivo + ".tmp", self.archivo)
+            except PermissionError:
+                time.sleep(0.2)
+
+    # ---- precios ----
+    def _cargar(self):
+        self.estado_txt = "Descargando precios"
+        c, m = self.sim.e["cfg"], {}
+        esp = c.get("orden") == "espera"
+        des = c["deslizamiento_pct"]
+        # medido en tus precios: unas 7 de cada 10 órdenes se llenan esperando y el resto sale al instante
+        costo = (0.7 * c["comision_espera_pct"] + 0.3 * (c["comision_pct"] + des) if esp else c["comision_pct"] + des) / 100
+        velas = datos.Velas(os.path.join(self.carpeta, "precios"), 21600)
+        seis, dia = {}, {}
+        for p in torneo.CRIPTO:
+            with self.sim.red6:
+                x = [b[:5] for b in velas.obtener(p, torneo.DIAS)]
+            d = torneo.diarias(x)
+            if len(d) > CALOR + 400:
+                seis[p], dia[p] = x, d
+        m["Cripto"] = Mercado("Cripto", {"6h": seis, "1d": dia}, 365, costo)
+        try:
+            v = self.sim.bolsa(torneo.BOLSA, 3900) if self.sim.bolsa else None
+            if v:
+                v = {s: [b[:5] for b in x] for s, x in v.items() if len(x) > 1000}
+                m["Bolsa"] = Mercado("Bolsa", {"1d": v}, 252, 0.0005)
+        except Exception as x:
+            traceback.print_exc()
+            self.error = f"Bolsa: {x}"
+        with self.lock:
+            for k, a in m.items():
+                if k not in self.e["mercados"]:
+                    f = a.fechas  # las fechas se fijan una vez: así el examen no se mueve para acomodar a nadie
+                    self.e["mercados"][k] = {"cortes": [f[0], f[int(len(f) * .6)], f[int(len(f) * .8)], f[-1]], "pruebas": {}, "ronda": 0,
+                                             "en_ronda": 0, "fin_ronda": 0, "finalistas": [], "examenes": 0, "historia": []}
+            self.m, self.base = m, {}
+            for k, a in m.items():
+                r, _ = a.diario(ACTUAL[k])
+                self.base[k] = {"actual": r, "mantener": a.mantener()}
+            for k in m:
+                for f in self.e["mercados"][k]["finalistas"]:
+                    self._seguir(k, f)
+        self.cargado = time.time()
+        self.guardar()
+
+    def _tramo(self, k, r, i, j=None):
+        a, c = self.m[k], self.e["mercados"][k]["cortes"]
+        hasta = c[j] if j is not None else None
+        return [x for d, x in zip(a.fechas, r) if d >= c[i] and (hasta is None or d < hasta)]
+
+    # ---- búsqueda ----
+    def _puntuar(self, k, p):
+        """Solo mira la búsqueda, en cuatro tramos: premia a la que funciona en todos, no a la que tuvo un año bueno."""
+        a = self.m[k]
+        r, n = a.diario(p)
+        b = self._tramo(k, r, 0, 1)
+        t = [medir(b[len(b) * i // 4:len(b) * (i + 1) // 4], a.anual)["sharpe"] for i in range(4)]
+        m = sum(t) / 4
+        s = math.sqrt(sum((x - m) ** 2 for x in t) / 4)
+        g = medir(b, a.anual)
+        return {"p": p, "nota": round(m - 0.5 * s, 3), "buenos": sum(x > 0 for x in t), "busq": g, "compras": sum(d < self.e["mercados"][k]["cortes"][1] for d in n), "t": int(time.time())}, r
+
+    def _probar(self, k):
+        M = self.e["mercados"][k]
+        top = sorted((x for x in M["pruebas"].values() if x["compras"] >= 40), key=lambda x: -x["nota"])[:15]
+        semillas = [ACTUAL[k]] + [{**s, "marco": "1d", "vol": 0, "reg": 0} for s in SEMILLAS]
+        nueva = next((s for s in semillas if clave(s) not in M["pruebas"]), None) if not M["ronda"] else None
+        for _ in range(200):
+            p = nueva or vecina(self.z, self.z.choice(top)["p"], k) if len(top) >= 8 and self.z.random() < 0.55 else al_azar(self.z, k)
+            if valida(p) and clave(p) not in M["pruebas"]:
+                break
+        else:
+            return
+        x, _ = self._puntuar(k, p)
+        x["ronda"] = M["ronda"] + 1
+        with self.lock:
+            M["pruebas"][clave(p)] = x
+            M["en_ronda"] += 1
+        self._csv(k, x)
+        if M["en_ronda"] >= RONDA:
+            self._graduar(k)
+
+    def _csv(self, k, x):
+        ruta = os.path.join(self.carpeta, "pruebas.csv")
+        try:
+            nuevo = not os.path.exists(ruta)
+            with open(ruta, "a", newline="", encoding="utf-8-sig" if nuevo else "utf-8") as f:
+                w = csv.writer(f)
+                if nuevo:
+                    w.writerow(["fecha", "mercado", "estrategia", "nota", "tramos_buenos", "ganancia_anual_pct", "caida_pct", "compras"])
+                w.writerow([datetime.now().strftime("%Y-%m-%d %H:%M:%S"), k, nombre(x["p"]), x["nota"], x["buenos"], x["busq"]["anual_pct"], x["busq"]["caida_pct"], x["compras"]])
+        except OSError:
+            pass
+
+    def _graduar(self, k):
+        """Fin de la ronda: las tres mejores de familias distintas pasan por vecinas, validación y, si aguantan, el examen."""
+        self.estado_txt = f"Revisando a las finalistas de {k}"
+        M, a = self.e["mercados"][k], self.m[k]
+        ya, fam, sel = {f["id"] for f in M["finalistas"]}, set(), []
+        for x in sorted(M["pruebas"].values(), key=lambda x: -x["nota"]):
+            if x["compras"] >= 40 and x["buenos"] >= 3 and x["nota"] > 0 and clave(x["p"]) not in ya and x["p"]["fam"] not in fam:
+                sel.append(x)
+                fam.add(x["p"]["fam"])
+                if len(sel) == 3:
+                    break
+        base = medir(self._tramo(k, self.base[k]["actual"], 1, 2), a.anual)["sharpe"]
+        rival = max(medir(self._tramo(k, self.base[k][q], 2, 3), a.anual)["sharpe"] for q in ("actual", "mantener"))
+        res = []
+        for x in sel:
+            p, r = x["p"], a.diario(x["p"])[0]
+            vec = {}
+            for _ in range(60):
+                q = vecina(self.z, p, k)
+                if valida(q) and q != p:
+                    vec[clave(q)] = q
+                if len(vec) == 6:
+                    break
+            notas = sorted((M["pruebas"].get(c) or self._puntuar(k, q)[0])["nota"] for c, q in vec.items())
+            f = {"id": clave(p), "p": p, "nota": x["nota"], "busq": x["busq"], "compras": x["compras"], "ronda": M["ronda"] + 1, "congelada": a.fechas[-1],
+                 "vecinas": notas[len(notas) // 2], "val": medir(self._tramo(k, r, 1, 2), a.anual), "examen": None, "suerte": None}
+            if f["vecinas"] < 0.5 * f["nota"]:
+                f["etapa"], f["razon"] = "vecinas", "Con valores casi iguales deja de funcionar: probablemente fue casualidad."
+            elif f["val"]["sharpe"] <= 0 or f["val"]["sharpe"] <= base:
+                f["etapa"], f["razon"] = "validacion", "En los años de validación no superó a la regla que usa el bot."
+            else:
+                M["examenes"] += 1
+                e = self._tramo(k, r, 2, 3)
+                f["examen"], f["suerte"] = medir(e, a.anual), torneo.suerte(e, 4000)
+                f["liston"] = round(5 / M["examenes"], 2)
+                ok = f["examen"]["anual_pct"] > 0 and f["examen"]["sharpe"] > rival and f["suerte"] < f["liston"]
+                f["etapa"] = "aprobada" if ok else "examen"
+                f["razon"] = "Aprobó todas las etapas. Falta que lo confirme con precios nuevos." if ok else \
+                    "Perdió dinero en el examen." if f["examen"]["anual_pct"] <= 0 else "Ganó en el examen, pero por el riesgo que tomó rindió menos que la regla actual o que solo mantener." if f["examen"]["sharpe"] <= rival else "Ganó en el examen, pero puede ser suerte."
+            self._seguir(k, f, r)
+            res.append(f)
+        with self.lock:
+            M["finalistas"] = (res + M["finalistas"])
+            buenas = [f for f in M["finalistas"] if f["etapa"] == "aprobada"]
+            M["finalistas"] = buenas + [f for f in M["finalistas"] if f["etapa"] != "aprobada"][:max(0, 15 - len(buenas))]
+            M["ronda"] += 1
+            M["en_ronda"], M["fin_ronda"] = 0, time.time()
+            n = sum(f["etapa"] == "aprobada" for f in res)
+            M["historia"] = ([[time.time(), f"Ronda {M['ronda']}: {RONDA} variantes probadas. Finalistas: {len(res)}. Aprobadas: {n}."]] + M["historia"])[:30]
+            if len(M["pruebas"]) > 3000:  # conserva las mejores; el registro completo queda en pruebas.csv
+                M["pruebas"] = dict(sorted(M["pruebas"].items(), key=lambda q: -q[1]["nota"])[:2500])
+        if n:
+            with self.sim.lock:
+                self.sim.evento(f"Pruebas: una estrategia de {k} aprobó todas las etapas")
+        self.guardar()
+
+    def _seguir(self, k, f, r=None):
+        """Con precios posteriores al día en que se congeló: nadie pudo ajustarla para esto."""
+        a = self.m[k]
+        r = r or a.diario(f["p"])[0]
+        z = [(x, b) for d, x, b in zip(a.fechas, r, self.base[k]["actual"]) if d > f["congelada"]]
+        g = h = 1.0
+        for x, b in z:
+            g, h = g * (1 + x), h * (1 + b)
+        f["seguimiento"] = {"dias": len(z), "pct": round((g - 1) * 100, 2), "actual_pct": round((h - 1) * 100, 2)}
+
+    def ciclo(self):
+        time.sleep(20)
+        while True:
+            try:
+                if not self.m or time.time() - self.cargado > 6 * 3600:
+                    self.error = None
+                    self._cargar()
+                toca = None
+                for k in self.m:
+                    M = self.e["mercados"][k]
+                    if M["en_ronda"] or time.time() - M["fin_ronda"] > SEMANA:
+                        toca = k
+                        break
+                if self.e["buscando"] and toca:
+                    self.estado_txt = f"Probando variantes de {toca}"
+                    self._probar(toca)
+                    if self.e["mercados"][toca]["en_ronda"] % 10 == 0:
+                        self.guardar()
+                    time.sleep(0.05)
+                    continue
+                self.estado_txt = "En pausa" if not self.e["buscando"] else "Ronda terminada. La próxima empieza sola en una semana"
+            except Exception as x:
+                traceback.print_exc()
+                self.error = f"{type(x).__name__}: {x}"
+                self.despertar.wait(120)
+            self.despertar.wait(30)
+            self.despertar.clear()
+
+    # ---- panel ----
+    def accion(self, a):
+        with self.lock:
+            if a == "pr_buscar":
+                self.e["buscando"] = True
+            elif a == "pr_pausar":
+                self.e["buscando"] = False
+            elif a == "pr_ronda":
+                self.e["buscando"] = True
+                for M in self.e["mercados"].values():
+                    if not M["en_ronda"]:
+                        M["fin_ronda"] = 0
+            else:
+                raise ValueError("acción desconocida")
+        self.guardar()
+        self.despertar.set()
+
+    def _fila(self, x):
+        return {**{q: v for q, v in x.items() if q != "p"}, "id": clave(x["p"]), "nombre": nombre(x["p"])}
+
+    def resumen(self, k, orden):
+        with self.lock:
+            M = self.e["mercados"].get(k)
+            out = {"buscando": self.e["buscando"], "estado": self.estado_txt, "error": self.error, "mercados": list(self.e["mercados"]), "ronda_de": RONDA,
+                   "avance": {q: v["en_ronda"] for q, v in self.e["mercados"].items()}}
+            if not M:
+                return out
+            P = M["pruebas"].values()
+            sel = sorted((x for x in P if x["compras"] >= 40), key=lambda x: -x["nota"]) if orden != "recientes" else sorted(P, key=lambda x: -x["t"])
+            fin = M["finalistas"]
+            out.update(k=k, ronda=M["ronda"], total=M["ronda"] * RONDA + M["en_ronda"], cortes=[c * 86400 for c in M["cortes"]], examenes=M["examenes"],
+                       estables=sum(x["buenos"] >= 3 and x["nota"] > 0 and x["compras"] >= 40 for x in P), aprobadas=sum(f["etapa"] == "aprobada" for f in fin),
+                       finalistas=[self._fila(f) for f in fin], pruebas=[self._fila(x) for x in sel[:40]], historia=M["historia"][:6])
+            if k in self.base:
+                an, b = self.m[k].anual, self.base[k]
+                out["referencia"] = {q: {"busq": medir(self._tramo(k, b[q], 0, 1), an), "val": medir(self._tramo(k, b[q], 1, 2), an),
+                                         "examen": medir(self._tramo(k, b[q], 2, 3), an) if M["examenes"] else None} for q in ("actual", "mantener")}
+            return out
+
+    def detalle(self, k, i):
+        """Una variante que no llegó al examen se enseña solo hasta la validación: mirar el examen sería gastarlo."""
+        with self.lock:
+            M, a = self.e["mercados"].get(k), self.m.get(k)
+            if not M or not a:
+                raise ValueError("los precios todavía se están cargando")
+            f = next((f for f in M["finalistas"] if f["id"] == i), None)
+            x = f or M["pruebas"].get(i)
+            if not x:
+                raise ValueError("esa prueba ya no está guardada")
+            base = self.base[k]
+        r, _ = a.diario(x["p"])
+        hasta = 10 ** 9 if f and f["examen"] else M["cortes"][2] if f else M["cortes"][1]
+        n = sum(d < hasta for d in a.fechas)
+        paso, lin = max(1, n // 300), {"estrategia": [], "actual": [], "mantener": []}
+        for q, s in (("estrategia", r), ("actual", base["actual"]), ("mantener", base["mantener"])):
+            g = 1.0
+            for j in range(n):
+                g *= 1 + s[j]
+                if j % paso == 0 or j == n - 1:
+                    lin[q].append([a.fechas[j] * 86400, round(g * 1000, 2)])
+        o = a.operaciones(x["p"], hasta)
+        return {"id": i, "nombre": nombre(x["p"]), "lineas": lin, "ops": o, "cortes": [c * 86400 for c in M["cortes"]], "examen": hasta == 10 ** 9}

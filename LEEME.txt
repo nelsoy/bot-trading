@@ -44,3 +44,10 @@ Los precios gratis son aproximados. La estrategia no está probada: por eso es s
 ACCIONES
 Compra acciones de las mismas empresas con dinero ficticio, en una tercera cuenta de 5,000.
 Usa la misma conexión de Alpaca. Abre "Acciones" y pulsa "Activar acciones".
+
+PRUEBAS
+La página Pruebas busca estrategias con precios históricos, aparte de tus tres cuentas.
+No compra nada ni cambia la estrategia que usa el bot.
+
+GRÁFICOS
+Usan Lightweight Charts de TradingView (https://www.tradingview.com/), licencia Apache 2.0.

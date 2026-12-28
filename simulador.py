@@ -29,6 +29,9 @@ def validar(nuevo, base):
     return cfg
 
 
+CORTOS = {"1m": 60, "5m": 300, "15m": 900}  # velas solo para mirar
+
+
 class Simulador:
     def __init__(self, carpeta):
         self.carpeta = carpeta
@@ -38,6 +41,7 @@ class Simulador:
         self.lock, self.red = threading.RLock(), threading.Lock()
         self.cot, self.error, self.ultimo_ok = {}, None, None
         self.lab = {"estado": "vacio", "avance": 0, "filas": [], "error": None}
+        self.red6 = threading.Lock()  # las velas de 6 h las comparten el torneo y las pruebas
         self.scal, self.torn, self.bolsa = dict(self.lab), dict(self.lab), None
         try:
             with open(self.archivo, encoding="utf-8") as f:
@@ -399,7 +403,8 @@ class Simulador:
             velas, dia, act, n = datos.Velas(os.path.join(self.carpeta, "precios"), 21600), {}, {}, len(torneo.CRIPTO)
             costo = (cfg["comision_pct"] + cfg["deslizamiento_pct"]) / 100
             for i, p in enumerate(torneo.CRIPTO):
-                x = velas.obtener(p, torneo.DIAS, lambda _, f, i=i: self.torn.update(avance=0.05 + (i + f) / n * 0.88))
+                with self.red6:
+                    x = velas.obtener(p, torneo.DIAS, lambda _, f, i=i: self.torn.update(avance=0.05 + (i + f) / n * 0.88))
                 if len(x) > 4000:
                     dia[p] = torneo.diarias(x)
                     act[p] = torneo.rendir(x, torneo.ruptura(x, 48, 24, 200, 14, 3), costo)
@@ -444,7 +449,7 @@ class Simulador:
     def grafico(self, par, marco):
         with self.lock:
             c = dict(self.e["cfg"])
-            if par not in c["pares"] or marco not in motor.MARCOS:
+            if par not in c["pares"] or marco not in motor.MARCOS and marco not in CORTOS:
                 raise ValueError("gráfico no válido")
             q = dict(self.cot.get(par, {}))
             pos = self.e["posiciones"].get(par)
@@ -453,6 +458,12 @@ class Simulador:
             if pos:
                 marcas.append([pos["t"], pos["precio"], "c"])
             pos = dict(pos) if pos else None
+        if marco in CORTOS:
+            v = datos.cortas(par, CORTOS[marco])
+            if len(v) < 60:
+                raise ValueError("Coinbase no devolvió suficientes precios")
+            return {"par": par, "marco": marco, "seg": CORTOS[marco], "velas": v[:-1], "actual": v[-1], "lineas": [], "requisitos": None,
+                    "manual": self._manual(par), "marco_bot": c["marco"], "pos": pos, "marcas": [m for m in marcas if m[0] >= v[0][0]]}
         seg = motor.MARCOS[marco]
         dias = max(30, motor.CALENTAMIENTO * 2 * seg // 86400)
         if self.red.acquire(timeout=0.5):
@@ -472,9 +483,9 @@ class Simulador:
         actual = next((x for x in todas if x[0] == cierre), None)
         if q:  # vela que se está formando, completada con el precio actual
             p = q["precio"]
-            actual = [cierre, actual[1], max(actual[2], p), min(actual[3], p), p, 0] if actual else [cierre, p, p, p, p, 0]
-        n = 120
-        return {"par": par, "marco": marco, "velas": cerradas[-n:], "actual": actual,
+            actual = [cierre, actual[1], max(actual[2], p), min(actual[3], p), p, actual[5]] if actual else [cierre, p, p, p, p, 0]
+        n = 400
+        return {"par": par, "marco": marco, "seg": seg, "velas": cerradas[-n:], "actual": actual,
                 "lineas": [[k, x[-n:]] for k, x in lin], "requisitos": req if marco == c["marco"] else None,
                 "manual": self._manual(par), "marco_bot": c["marco"], "proximo": cierre + seg, "pos": pos,
                 "marcas": [m for m in marcas if m[0] >= cerradas[-n:][0][0]]}

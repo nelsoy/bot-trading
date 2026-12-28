@@ -1,22 +1,25 @@
 {
- "version": "1.9.0",
+ "version": "1.10.0",
  "notas": [
-  "Cripto: las órdenes esperan en el libro para pagar menos comisión, y si no se llenan salen al instante"
+  "Página Pruebas: busca y varía estrategias con precios históricos, aparte de tus cuentas",
+  "Gráfico interactivo: precio de cripto en vivo, zoom, volumen y velas de 1, 5 y 15 minutos"
  ],
  "archivos": {
-  "LEEME.txt": "a69b07f0d222aa7a6db2313199ce770b9d30279085668b3b7b3fce21fa242e79",
+  "LEEME.txt": "efb71323369479e6d81766eca1ec1a226c86fc8ebe1e9e4002aa30f59a4bcb6e",
   "acciones.py": "957d80b0c7d404ca76b86dd53bebfa5f6827255b18c058c163ef719936c959bf",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
-  "bot.py": "82e243ad4f12acc9da7f73ceb94602c6f50204121ba4685202e9cba1b6aeb31e",
-  "datos.py": "acf813bcf0ebe1cdd38b07490277abbeb4d13efb7f3c483fc3a4b78667e2e3c9",
+  "bot.py": "0d5306ca5ecede30a3eec56fdda2ce1e7ee8f0a10fa6afd5b1b7224bd217a12f",
+  "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
+  "investigador.py": "54699826e7c1bcf79cd12c3b3a86a358fe1dcfadde6db797f64975395eab09ac",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
-  "opciones.py": "92b4bbdb83b607bdbc036088c1b105d8222a6f8bf8f3a23b65de43deaa3bed83",
+  "opciones.py": "a381b6c93bd66a8160993db58bdc15aca2c23c0a91667a03b8c4c39d19725a1f",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "scalping.py": "7cb4a4dadb33b44ce36b19b931a01d8dda66f0565191717eee86add8ecb04485",
-  "simulador.py": "34c2cd2942d5bc9d827f931c9b8a8a54f2253c63da6cab4d8f454c4109da9b4e",
+  "simulador.py": "fabd5e52c09746336742a4053e8409b90f893737a9a9f3f83d1aa009f6481a14",
   "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
   "torneo.py": "b886899a61b496f6da30107f670575dc59187c37c080b1583b429e106edb96c9",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
-  "web/index.html": "0b40202f83cd91023152bed4fe4450e94e97e0735019e79e25ef4678ebb422eb"
+  "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
+  "web/index.html": "71bd384d30a5427b8200fd623db4d6944466b4ab134334476e0df26701321378"
  }
 }

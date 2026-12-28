@@ -32,9 +32,10 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, Acciones, Opciones, Simulador, Telefono
+    global actualizar, Acciones, Investigador, Opciones, Simulador, Telefono
     import actualizar
     from acciones import Acciones
+    from investigador import Investigador
     from opciones import Opciones
     from simulador import Simulador
     from telefono import Telefono
@@ -64,7 +65,7 @@ class Panel(BaseHTTPRequestHandler):
         self.send_response(cod)
         for k, v in {"Content-Type": tipo, "Content-Length": str(len(b)), "Cache-Control": "no-store",
                      "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-                     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; font-src data:"}.items():
+                     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' wss://ws-feed.exchange.coinbase.com; img-src data:; font-src data:"}.items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(b)
@@ -81,11 +82,12 @@ class Panel(BaseHTTPRequestHandler):
         if self.path == "/" and self._permitido(False):
             with open(os.path.join(AQUI, "web", "index.html"), encoding="utf-8") as f:
                 pagina = f.read().replace("__CLAVE__", CLAVE)
-            try:
-                with open(os.path.join(AQUI, "web", "fuentes.html"), encoding="utf-8") as f:
-                    pagina = pagina.replace("<!--FUENTES-->", f.read())
-            except OSError:
-                pass  # sin las fuentes, el panel usa las de Windows
+            for marca, archivo in (("<!--FUENTES-->", "fuentes.html"), ("<!--GRAFICOS-->", "graficos.html")):
+                try:
+                    with open(os.path.join(AQUI, "web", archivo), encoding="utf-8") as f:
+                        pagina = pagina.replace(marca, f.read())
+                except OSError:
+                    pass  # sin las fuentes, el panel usa las de Windows
             return self._enviar(200, pagina.encode(), "text/html; charset=utf-8")
         if self.path == "/api/estado" and self._permitido():
             return self._enviar(200, {**SIM.estado(), "op": OPC.estado(), "ac": ACC.estado(), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
@@ -100,6 +102,13 @@ class Panel(BaseHTTPRequestHandler):
             sim = parse_qs(u.query).get("sim", [""])[0]
             try:
                 return self._enviar(200, ACC.grafico(sim) if "acciones" in u.path else OPC.grafico(sim) if u.path.endswith("grafico") else OPC.contratos(sim))
+            except Exception as x:
+                return self._enviar(503, {"error": str(x)})
+        if self.path.startswith("/api/pruebas") and self._permitido():
+            u = urlsplit(self.path)
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            try:
+                return self._enviar(200, INV.detalle(q.get("k"), q.get("id")) if u.path.endswith("detalle") else INV.resumen(q.get("k"), q.get("orden")))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
         if self.path == "/" and self._remoto():
@@ -122,6 +131,8 @@ class Panel(BaseHTTPRequestHandler):
                 if self._remoto() and d["accion"] in ("op_claves", "op_desconectar"):
                     raise ValueError("eso solo se cambia desde la PC")
                 OPC.accion(d["accion"], d)
+            elif str(d.get("accion")).startswith("pr_"):
+                INV.accion(d["accion"])
             elif str(d.get("accion")).startswith("ac_"):
                 ACC.accion(d["accion"], d)
             else:
@@ -152,9 +163,11 @@ if __name__ == "__main__":
     SIM = insistir(lambda: Simulador(os.path.join(AQUI, "datos_bot")))
     TEL = insistir(lambda: Telefono(os.path.join(AQUI, "datos_bot"), PUERTO))
     OPC = insistir(lambda: Opciones(os.path.join(AQUI, "datos_bot")))
-    SIM.bolsa = lambda s, dias: OPC.api.velas(s, dias, "all") if OPC.api else None
+    SIM.bolsa = lambda s, dias: OPC.api.historia(s, dias, OPC.api.reloj()) if OPC.api else None
     ACC = insistir(lambda: Acciones(os.path.join(AQUI, "datos_bot"), OPC))
+    INV = insistir(lambda: Investigador(os.path.join(AQUI, "datos_bot"), SIM))
     threading.Thread(target=SIM.ciclo, daemon=True).start()
+    threading.Thread(target=INV.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()
     threading.Thread(target=SIM.vigilar_version, daemon=True).start()
     print("Bot de trading SIMULADO en marcha:", url)
