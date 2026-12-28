@@ -101,11 +101,39 @@ class Simulador:
         except OSError:
             self.evento("No pude escribir operaciones.csv (¿está abierto en Excel?). El panel sí guardó la operación.")
 
-    def _comprar(self, par, atr):
-        e, c, q = self.e, self.e["cfg"], self.cot[par]
-        precio = q["ask"] * (1 + c["deslizamiento_pct"] / 100)
+    def _calculo(self, par, atr):
+        """Precio, stop y dólares que compraría ahora con los límites de Ajustes."""
+        c = self.e["cfg"]
+        precio = self.cot[par]["ask"] * (1 + c["deslizamiento_pct"] / 100)
         stop = precio - c["stop_atr"] * atr
-        usd = motor.tamano(self.valor(), e["efectivo"], precio, stop, c) if stop > 0 else 0
+        return precio, stop, motor.tamano(self.valor(), self.e["efectivo"], precio, stop, c) if stop > 0 else 0
+
+    def _atr(self, par):
+        seg = motor.MARCOS[self.e["cfg"]["marco"]]
+        cierre, d = int(time.time()) // seg * seg, dict(self.velas.mem.get(par, {}))
+        v = [x for x in motor.agrupar([list(d[k]) for k in sorted(d)], seg) if x[0] + seg <= cierre]
+        if len(v) < 30 or cierre - v[-1][0] > 3 * seg:
+            raise ValueError("todavía faltan precios recientes de esa moneda; espera un momento")
+        return motor.atr(v)[-1]
+
+    def _manual(self, par):
+        """Lo que haría el botón Comprar ahora, para enseñarlo antes de pulsarlo."""
+        try:
+            with self.lock:
+                if par in self.e["posiciones"] or par not in self.cot:
+                    return None
+                precio, stop, usd = self._calculo(par, self._atr(par))
+                com = self.e["cfg"]["comision_pct"] / 100
+                empate = precio * (1 + com) / ((1 - com) * (1 - self.e["cfg"]["deslizamiento_pct"] / 100))
+                return {"usd": usd, "stop": stop, "com": usd * com, "empate": empate} if usd >= 10 else None
+        except (ValueError, IndexError):
+            return None
+
+    def _comprar(self, par, atr, mano=False):
+        e, c, q = self.e, self.e["cfg"], self.cot[par]
+        precio, stop, usd = self._calculo(par, atr)
+        if usd < 10 and mano:
+            raise ValueError("no queda dinero simulado para otra compra")
         if usd < 10:
             self.evento(f"Señal en {par}, pero el tamaño permitido es menor de 10 $")
             return
@@ -113,7 +141,7 @@ class Simulador:
         e["efectivo"] -= usd + com
         e["posiciones"][par] = {"cant": usd / precio, "precio": precio, "usd": usd, "com": com, "stop": stop,
                                 "t": time.time(), "ultimo": q["bid"], "estrategia": c["estrategia"], "marco": c["marco"]}
-        self.evento(f"Compró {usd:.2f} $ de {par} a {precio:,.2f}")
+        self.evento(f"Compró {usd:.2f} $ de {par} a {precio:,.2f}{' (a mano)' if mano else ''}")
 
     def paso(self, ahora=None):
         """Una vuelta: precios, stops, límites y, si cerró una vela, señales."""
@@ -234,6 +262,17 @@ class Simulador:
             elif a == "reanudar":
                 e["freno"], e["pico"], e["valor_dia"] = None, self.valor(), self.valor()
                 self.evento("Freno quitado a mano")
+            elif a == "comprar":
+                p = d.get("par")
+                if p not in e["cfg"]["pares"]:
+                    raise ValueError("moneda no válida")
+                if p in e["posiciones"]:
+                    raise ValueError("ya hay una compra abierta en esa moneda")
+                if e["freno"]:
+                    raise ValueError("el freno está activo")
+                if not self.cot.get(p) or time.time() - (self.ultimo_ok or 0) > 90:
+                    raise ValueError("no hay un precio reciente; espera a que vuelva la conexión")
+                self._comprar(p, self._atr(p), True)
             elif a == "cerrar":
                 if d.get("par") not in e["posiciones"]:
                     raise ValueError("esa posición ya no existe")
@@ -324,7 +363,7 @@ class Simulador:
         n = 120
         return {"par": par, "marco": marco, "velas": cerradas[-n:], "actual": actual,
                 "lineas": [[k, x[-n:]] for k, x in lin], "requisitos": req if marco == c["marco"] else None,
-                "marco_bot": c["marco"], "proximo": cierre + seg, "pos": pos,
+                "manual": self._manual(par), "marco_bot": c["marco"], "proximo": cierre + seg, "pos": pos,
                 "marcas": [m for m in marcas if m[0] >= cerradas[-n:][0][0]]}
 
     def estado(self):
