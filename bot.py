@@ -32,8 +32,9 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, Opciones, Simulador, Telefono
+    global actualizar, Acciones, Opciones, Simulador, Telefono
     import actualizar
+    from acciones import Acciones
     from opciones import Opciones
     from simulador import Simulador
     from telefono import Telefono
@@ -87,18 +88,18 @@ class Panel(BaseHTTPRequestHandler):
                 pass  # sin las fuentes, el panel usa las de Windows
             return self._enviar(200, pagina.encode(), "text/html; charset=utf-8")
         if self.path == "/api/estado" and self._permitido():
-            return self._enviar(200, {**SIM.estado(), "op": OPC.estado(), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
+            return self._enviar(200, {**SIM.estado(), "op": OPC.estado(), "ac": ACC.estado(), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
         if self.path.startswith("/api/grafico?") and self._permitido():
             q = parse_qs(urlsplit(self.path).query)
             try:
                 return self._enviar(200, SIM.grafico(q.get("par", [""])[0], q.get("marco", [""])[0]))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
-        if self.path.startswith(("/api/opciones/grafico?", "/api/opciones/contratos?")) and self._permitido():
+        if self.path.startswith(("/api/opciones/grafico?", "/api/opciones/contratos?", "/api/acciones/grafico?")) and self._permitido():
             u = urlsplit(self.path)
             sim = parse_qs(u.query).get("sim", [""])[0]
             try:
-                return self._enviar(200, OPC.grafico(sim) if u.path.endswith("grafico") else OPC.contratos(sim))
+                return self._enviar(200, ACC.grafico(sim) if "acciones" in u.path else OPC.grafico(sim) if u.path.endswith("grafico") else OPC.contratos(sim))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
         if self.path == "/" and self._remoto():
@@ -121,6 +122,8 @@ class Panel(BaseHTTPRequestHandler):
                 if self._remoto() and d["accion"] in ("op_claves", "op_desconectar"):
                     raise ValueError("eso solo se cambia desde la PC")
                 OPC.accion(d["accion"], d)
+            elif str(d.get("accion")).startswith("ac_"):
+                ACC.accion(d["accion"], d)
             else:
                 SIM.accion(d.get("accion"), d)
             self._enviar(200, {"ok": True})
@@ -149,12 +152,14 @@ if __name__ == "__main__":
     SIM = insistir(lambda: Simulador(os.path.join(AQUI, "datos_bot")))
     TEL = insistir(lambda: Telefono(os.path.join(AQUI, "datos_bot"), PUERTO))
     OPC = insistir(lambda: Opciones(os.path.join(AQUI, "datos_bot")))
+    ACC = insistir(lambda: Acciones(os.path.join(AQUI, "datos_bot"), OPC))
     threading.Thread(target=SIM.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()
     threading.Thread(target=SIM.vigilar_version, daemon=True).start()
     print("Bot de trading SIMULADO en marcha:", url)
     print("Deja esta ventana abierta. Para apagarlo, ciérrala.")
     insistir(OPC.estado)
+    insistir(ACC.estado)
     insistir(SIM.estado)  # si la versión nueva está rota, falla aquí y el lanzador vuelve a la anterior
 
     def _pagina():

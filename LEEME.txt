@@ -40,3 +40,7 @@ Compra calls y puts con dinero ficticio, en una cuenta aparte de la de cripto.
 Las claves quedan solo en esta PC, en datos_bot\alpaca.json, y sirven para leer precios.
 No compartas esa carpeta ni la subas a internet.
 Los precios gratis son aproximados. La estrategia no está probada: por eso es simulada.
+
+ACCIONES
+Compra acciones de las mismas empresas con dinero ficticio, en una tercera cuenta de 5,000.
+Usa la misma conexión de Alpaca. Abre "Acciones" y pulsa "Activar acciones".

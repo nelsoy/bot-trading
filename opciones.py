@@ -155,6 +155,7 @@ class Opciones:
         self.ruta_claves = os.path.join(carpeta, "alpaca.json")
         self.lock, self.vuelta = threading.RLock(), threading.Lock()
         self.api = self.reloj = self.error = self.ultimo_ok = None
+        self.acciones_de, self.cot_dia = None, {}
         self.velas, self.velas_de, self.cot, self.prop, self.avisos = {}, None, {}, {}, {}
         try:
             with open(self.archivo, encoding="utf-8") as f:
@@ -280,13 +281,14 @@ class Opciones:
             if not api:
                 return
             with self.lock:
-                sims = list(dict.fromkeys(self.e["cfg"]["simbolos"] + [partes(c)["sim"] for c in self.e["posiciones"]]))
+                sims = list(dict.fromkeys(self.e["cfg"]["simbolos"] + [partes(c)["sim"] for c in self.e["posiciones"]]
+                                         + (list(self.acciones_de.e["posiciones"]) if self.acciones_de else [])))
                 abiertas = list(self.e["posiciones"])
             self.reloj = api.reloj()
             for s, d in (api.acciones(sims) or {}).items():
-                p = ((d or {}).get("latestTrade") or {}).get("p")
-                if p:
-                    self.cot[s] = float(p)
+                q = (d or {}).get("latestTrade") or {}
+                if q.get("p"):
+                    self.cot[s], self.cot_dia[s] = float(q["p"]), str(q.get("t") or "")[:10]
             de = (self._hoy(), self._cerro_hoy(), tuple(sims))
             if self.velas_de is None or self.velas_de[0] != de or time.time() - self.velas_de[1] > 1800:
                 self.velas = api.velas(sims)
@@ -306,6 +308,13 @@ class Opciones:
                         e["curva"] = e["curva"][::2]
                 self.guardar()
             self.ultimo_ok, self.error = time.time(), None
+            if self.acciones_de:
+                try:
+                    self.acciones_de.paso()
+                    self.acciones_de.error = None
+                except Exception as x:
+                    traceback.print_exc()
+                    self.acciones_de.error = f"{type(x).__name__}: {x}"
 
     def _salidas(self, snap):
         c, hoy = self.e["cfg"], self._hoy()
@@ -480,7 +489,7 @@ class Opciones:
                 self.e = self._nuevo(cfg)
                 self.evento("Cuenta simulada de opciones nueva")
             elif a == "op_desconectar":
-                if e["posiciones"]:
+                if e["posiciones"] or self.acciones_de and self.acciones_de.e["posiciones"]:
                     raise ValueError("vende primero las posiciones abiertas; sin Alpaca no podría vigilarlas")
                 self.api, e["activo"] = None, False
                 if os.path.exists(self.ruta_claves):
