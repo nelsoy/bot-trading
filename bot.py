@@ -24,7 +24,7 @@ class Panel(BaseHTTPRequestHandler):
         self.send_response(cod)
         for k, v in {"Content-Type": tipo, "Content-Length": str(len(b)), "Cache-Control": "no-store",
                      "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-                     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:"}.items():
+                     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; font-src data:"}.items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(b)
@@ -36,7 +36,13 @@ class Panel(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/" and self._permitido(False):
             with open(os.path.join(AQUI, "web", "index.html"), encoding="utf-8") as f:
-                return self._enviar(200, f.read().replace("__CLAVE__", CLAVE).encode(), "text/html; charset=utf-8")
+                pagina = f.read().replace("__CLAVE__", CLAVE)
+            try:
+                with open(os.path.join(AQUI, "web", "fuentes.html"), encoding="utf-8") as f:
+                    pagina = pagina.replace("<!--FUENTES-->", f.read())
+            except OSError:
+                pass  # sin las fuentes, el panel usa las de Windows
+            return self._enviar(200, pagina.encode(), "text/html; charset=utf-8")
         if self.path == "/api/estado" and self._permitido():
             return self._enviar(200, SIM.estado())
         if self.path.startswith("/api/grafico?") and self._permitido():
