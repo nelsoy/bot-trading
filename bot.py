@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import actualizar
 from simulador import Simulador
+from telefono import Telefono
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 PUERTO = int(os.environ.get("BOT_PUERTO", "8790"))
@@ -29,8 +30,12 @@ class Panel(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def _remoto(self):
+        """Lo que llega por Tailscale trae estas cabeceras; el navegador de esta PC no."""
+        return "X-Forwarded-For" in self.headers or "Tailscale-User-Login" in self.headers
+
     def _permitido(self, clave=True):
-        ok = self.headers.get("Host") in ANFITRIONES
+        ok = TEL.permite(self.headers) if self._remoto() else self.headers.get("Host") in ANFITRIONES
         return ok and (not clave or secrets.compare_digest(self.headers.get("X-Clave", "").encode("latin-1", "replace"), CLAVE.encode()))
 
     def do_GET(self):
@@ -44,13 +49,15 @@ class Panel(BaseHTTPRequestHandler):
                 pass  # sin las fuentes, el panel usa las de Windows
             return self._enviar(200, pagina.encode(), "text/html; charset=utf-8")
         if self.path == "/api/estado" and self._permitido():
-            return self._enviar(200, SIM.estado())
+            return self._enviar(200, {**SIM.estado(), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
         if self.path.startswith("/api/grafico?") and self._permitido():
             q = parse_qs(urlsplit(self.path).query)
             try:
                 return self._enviar(200, SIM.grafico(q.get("par", [""])[0], q.get("marco", [""])[0]))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
+        if self.path == "/" and self._remoto():
+            return self._enviar(403, "Este panel solo abre con la misma cuenta de Tailscale de la PC del bot.".encode(), "text/plain; charset=utf-8")
         self._enviar(404, {"error": "no encontrado"})
 
     def do_POST(self):
@@ -61,7 +68,12 @@ class Panel(BaseHTTPRequestHandler):
             if not 0 < n < 10000:
                 raise ValueError("petición no válida")
             d = json.loads(self.rfile.read(n))
-            SIM.accion(d.get("accion"), d)
+            if d.get("accion") in ("tel_conectar", "tel_quitar"):
+                if self._remoto():
+                    raise ValueError("eso solo se cambia desde la PC")
+                TEL.conectar() if d["accion"] == "tel_conectar" else TEL.quitar()
+            else:
+                SIM.accion(d.get("accion"), d)
             self._enviar(200, {"ok": True})
         except (ValueError, TypeError, KeyError) as x:
             self._enviar(400, {"error": str(x)})
@@ -81,6 +93,7 @@ if __name__ == "__main__":
         webbrowser.open(url)
         sys.exit(0)
     SIM = Simulador(os.path.join(AQUI, "datos_bot"))
+    TEL = Telefono(os.path.join(AQUI, "datos_bot"), PUERTO)
     threading.Thread(target=SIM.ciclo, daemon=True).start()
     threading.Thread(target=SIM.vigilar_version, daemon=True).start()
     print("Bot de trading SIMULADO en marcha:", url)

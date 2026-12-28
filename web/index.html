@@ -1,4 +1,5 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bot de trading simulado</title>
+<meta name="theme-color" content="#0f1830"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231b2850'/%3E%3Cpath d='M10 6v20M22 6v20' stroke='%23e9eefb' stroke-width='2'/%3E%3Cpath d='M6 11h8v11H6z' fill='%23ff8d82'/%3E%3Cpath d='M18 9h8v11h-8z' fill='%234fd1a1'/%3E%3C/svg%3E">
 <!--FUENTES-->
 <style>
 :root{color-scheme:dark;--f:#0f1830;--s:#14203f;--sel:#1b2850;--l:#2b3a61;--b:#40527f;--t:#e9eefb;--g:#a3b1d2;--a:#4fd1a1;--m:#ff8d82;--av:#f4c266;--n:#8fb1ff;--num:"Barlow Semi Condensed","Bahnschrift","Segoe UI",sans-serif}
@@ -26,6 +27,8 @@ dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:7px 16px}dt{color:va
 fieldset{border:0;border-top:1px solid var(--l);margin:0;padding:16px 0 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px 16px}fieldset:first-child{border:0;padding-top:0}legend{float:left;grid-column:1/-1;padding:0;font-weight:600}
 label{color:var(--g)}input,select{font:inherit;width:100%;min-height:40px;margin-top:4px;padding:0 10px;border:1px solid var(--b);border-radius:4px;background:var(--s);color:var(--t)}
 progress{width:100%;accent-color:var(--n)}ul{margin:0;padding:0;list-style:none}li{padding:3px 0}#ev li{padding:0 0 10px}#ev .g{display:block;font-size:14px}
+#gv svg{touch-action:pan-y}.tel{display:flex;flex-wrap:wrap;gap:20px 32px}.tel ol{margin:0 0 16px;padding-left:20px}.tel li{list-style:decimal}.tel>div{flex:1 1 300px;max-width:62ch}.qr{width:200px;height:200px;background:#fff;padding:14px;border-radius:4px}a{color:var(--n);overflow-wrap:anywhere}
+@media(max-width:600px){header{padding:10px 16px}.barra>.sp{display:none}#gp{flex:1 0 100%;display:grid;grid-template-columns:repeat(3,1fr)}#gp button{padding:6px 4px}#gp button span{display:block;margin:2px 0 0;font-size:18px}#gm{flex:1;border-top:1px solid var(--l)}#gm button{flex:1}.tabs{flex-wrap:nowrap;overflow-x:auto;padding:0 4px}.tabs button{flex:none}#gi{padding:10px 16px 0}.panel{padding:18px 16px 24px}aside section{padding:18px 16px}}
 @media(max-width:1000px){aside{border-left:0;border-top:1px solid var(--l)}}
 </style></head><body>
 <header><h1>Bot de trading</h1><span class="sim">Simulado, sin dinero real</span><span id="con" class="g" role="status"></span><span class="sp"></span><span id="ver" class="g"></span><button id="upd">Actualizar</button><button id="act" class="p" disabled>Cargando…</button></header>
@@ -33,11 +36,12 @@ progress{width:100%;accent-color:var(--n)}ul{margin:0;padding:0;list-style:none}
 <div class="cuerpo"><main>
 <div class="barra"><div id="gp" role="group" aria-label="Moneda"></div><span class="sp"></span><div id="gm" role="group" aria-label="Velas"></div></div>
 <p id="gi" class="g">Cargando…</p><div id="gv"></div>
-<div class="barra tabs" id="tabs" role="group" aria-label="Secciones"><button data-tab="posi">Posiciones</button><button data-tab="ops">Operaciones</button><button data-tab="plab">Laboratorio</button><button data-tab="paj">Ajustes</button></div>
+<div class="barra tabs" id="tabs" role="group" aria-label="Secciones"><button data-tab="posi">Posiciones</button><button data-tab="ops">Operaciones</button><button data-tab="plab">Laboratorio</button><button data-tab="paj">Ajustes</button><button data-tab="ptel">Teléfono</button></div>
 <section class="panel" id="posi"></section>
 <section class="panel" id="ops" hidden></section>
 <section class="panel" id="plab" hidden><p class="g" style="max-width:75ch">Prueba las tres estrategias con dos años de precios. El 70 % inicial es exploración; el 30 % final es el examen, con comisiones incluidas. Las pruebas usan lo que tienes en Ajustes.</p><button id="lab">Correr prueba</button><div id="labr" style="margin-top:16px"></div></section>
 <section class="panel" id="paj" hidden><form id="cfg"></form><p class="g" id="desc"></p><button id="guardar" class="p">Guardar ajustes</button> <button id="cero">Empezar de cero</button></section>
+<section class="panel" id="ptel" hidden></section>
 </main><aside>
 <section><h2 class="sub">Valor de la cuenta</h2><div class="valor" id="valor">–</div><dl id="num"></dl><div id="curva"></div></section>
 <section id="gr"></section>
@@ -75,21 +79,28 @@ const d=E.valor-c.capital;pon("valor",usd(E.valor));pon("num",[["Resultado total
 pon("curva",graf(E.curva,c.capital));const P=Object.entries(E.posiciones);
 document.querySelector("[data-tab=posi]").textContent="Posiciones"+(P.length?` (${P.length})`:"");pon("posi",P.length?tabla(["Par","Comprado","Entrada","Precio actual","Stop","Resultado si vende ahora",""],P.map(([k,p])=>{const q=(E.cot[k]||{bid:p.ultimo}).bid,b=p.cant*q*(1-c.deslizamiento_pct/100);return`<tr><td>${k}</td><td>${usd(p.usd)}</td><td>${n(p.precio)}</td><td>${n(q)}</td><td>${n(p.stop)}</td><td>${sg(b*(1-c.comision_pct/100)-p.usd-p.com,usd)}</td><td><button data-cerrar="${k}">Vender</button></td></tr>`})):`<p class="g">${E.activo?"Ninguna posición abierta. El bot espera una señal; puede tardar días.":"Ninguna posición abierta. El bot está en pausa."}</p>`);
 pon("ops",E.operaciones.length?tabla(["Par","Salida","Neto","Motivo"],E.operaciones.map(o=>`<tr><td>${o.par}</td><td>${f(o.salida)}</td><td>${sg(o.neto,usd)}</td><td>${o.motivo}</td></tr>`)):'<p class="g">Todavía no hay operaciones cerradas.</p>');
-pon("ev",E.eventos.map(e=>`<li>${esc(e[1])}<span class="g">${f(e[0])}</span></li>`).join("")||'<li class="g">Sin actividad.</li>');pintarLab(E.lab)}
+pon("ev",E.eventos.map(e=>`<li>${esc(e[1])}<span class="g">${f(e[0])}</span></li>`).join("")||'<li class="g">Sin actividad.</li>');pintarLab(E.lab);pintarTel(E.tel||{})}
+function pintarTel(T){const b='<button class="p" data-tel="tel_conectar">Conectar teléfono</button>',h=x=>`<div class="tel"><div>${x}</div></div>`,p='<p class="g">Abre este panel en tu teléfono con Tailscale, como el bot de Kalshi. Solo entra tu propia cuenta de Tailscale; no queda público.</p>';
+pon("ptel",T.estado=="listo"?`<div class="tel"><svg class="qr" viewBox="0 0 ${T.qr.n} ${T.qr.n}" role="img" aria-label="Código QR del panel" shape-rendering="crispEdges"><path d="${T.qr.d}" fill="#000"/></svg><div><h2>Abre el panel en tu teléfono</h2><ol><li>Abre Tailscale en el teléfono y conéctalo con la cuenta ${esc(T.cuenta)}.</li><li>Escanea el código con la cámara.</li><li>En el menú del navegador, elige “Agregar a la pantalla principal”.</li></ol><p>${esc(T.url)}</p><p class="g">La PC debe estar encendida y con el bot abierto. La primera vez puede tardar un minuto.</p><button data-tel="tel_quitar">Desconectar teléfono</button></div></div>`
+:T.estado=="remoto"?h('<p>Estás viendo el bot desde tu teléfono. La conexión se cambia desde la PC.</p>')
+:T.estado=="conectando"?h('<p>Conectando con Tailscale…</p>')
+:T.estado=="instalar"?h(p+'<p>Falta Tailscale en esta PC. <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">Descárgalo aquí</a>, inicia sesión con la misma cuenta del teléfono y pulsa otra vez.</p>'+b)
+:T.estado=="permiso"?h(p+`<p>Tailscale pide tu permiso una sola vez. <a href="${esc(T.link)}" target="_blank" rel="noreferrer">Ábrelo aquí</a>, actívalo y pulsa otra vez.</p>`+b)
+:h(p+(T.estado=="error"?`<p class="neg">${esc(T.texto)}</p>`:"")+b))}
 $("upd").onclick=()=>hacer("actualizar");$("act").onclick=async()=>{await hacer(E.activo?"pausar":"activar");if(G)dibujar()};$("lab").onclick=()=>hacer("laboratorio");$("cfg").onchange=desc;$("cfg").onsubmit=e=>e.preventDefault();
 const leer=()=>Object.fromEntries([...new FormData($("cfg"))].map(([k,v])=>[k,k in NOM?(v===""?NaN:+v):v]));
 $("guardar").onclick=async()=>{if($("cfg").reportValidity()&&await hacer("config",{cfg:leer()})){forma();gm=null;grafico();$("msg").textContent="Ajustes guardados."}};
 let seguro=0;$("cero").onclick=async()=>{if(!seguro){seguro=setTimeout(()=>{seguro=0;$("cero").textContent="Empezar de cero"},5000);$("cero").textContent="¿Seguro? Pulsa otra vez";return}clearTimeout(seguro);seguro=0;$("cero").textContent="Empezar de cero";if(await hacer("cero",{capital:leer().capital}))forma()};
-document.addEventListener("click",async e=>{const d=e.target.dataset;if(d.cerrar)hacer("cerrar",{par:d.cerrar});if(d.rean)hacer("reanudar");if(d.usar){const[a,b]=d.usar.split("|");if(await hacer("config",{cfg:{estrategia:a,marco:b}})){forma();$("msg").textContent="Estrategia cambiada. Pulsa Activar simulación si está en pausa."}}});
+document.addEventListener("click",async e=>{const d=e.target.dataset;if(d.cerrar)hacer("cerrar",{par:d.cerrar});if(d.rean)hacer("reanudar");if(d.tel)hacer(d.tel);if(d.usar){const[a,b]=d.usar.split("|");if(await hacer("config",{cfg:{estrategia:a,marco:b}})){forma();$("msg").textContent="Estrategia cambiada. Pulsa Activar simulación si está en pausa."}}});
 let gp="BTC-USD",gm=null,G=null,pide=0;
 const COL=["var(--av)","var(--n)","var(--m)"],ETQ={"Media 200":"Media de 200","Nivel de compra":"Compra","Nivel de venta":"Venta"};
 let tab="posi";function verTab(t){tab=t;for(const b of $("tabs").children){const s=b.dataset.tab===t;b.setAttribute("aria-pressed",s);$(b.dataset.tab).hidden=!s}}verTab(tab);
 $("tabs").onclick=e=>{if(e.target.dataset.tab)verTab(e.target.dataset.tab)};
 function req(x){const i=x.lastIndexOf(": "),t=x.slice(0,i),v=x.slice(i+2),m=/^falta ([\d.,]+) %$/.exec(v),ok=v==="cumplido",p=ok?100:m?Math.max(3,100*(1-parseFloat(m[1])/15)):null;return m||ok||v==="no cumplido"?`<div class="req"><div><span>${esc(t)}</span><b class="${ok?"pos":""}">${esc(v)}</b></div>${p==null?"":`<i class="${ok?"ok":""}"><i style="width:${p.toFixed(0)}%"></i></i>`}</div>`:`<p class="req">${esc(x)}</p>`}
 function botones(){pon("gp",E.cfg.pares.map(p=>`<button data-gp="${p}" aria-pressed="${p==gp}">${p.split("-")[0]}<span>${E.cot[p]?n(E.cot[p].precio):"–"}</span></button>`).join(""));pon("gm",[["1h","1 hora"],["6h","6 horas"],["1d","1 día"]].map(([k,t])=>`<button data-gm="${k}" aria-pressed="${k==gm}">${t}</button>`).join(""))}
-async function grafico(){if(!E)return;gm=gm||E.cfg.marco;botones();const id=++pide;try{const r=await fetch(`/api/grafico?par=${gp}&marco=${gm}`,{headers:{"X-Clave":K}}),j=await r.json();if(id!=pide)return;if(!r.ok)throw Error(j.error);G=j;dibujar()}catch(e){if(id==pide&&!(G&&G.par==gp&&G.marco==gm)){G=null;$("gv").innerHTML="";pon("gr","");$("gi").textContent="Sin gráfico: "+e.message}}}
+async function grafico(){if(!E)return;gm=gm||E.cfg.marco;botones();const id=++pide;try{const r=await fetch(`/api/grafico?par=${gp}&marco=${gm}`,{headers:{"X-Clave":K}}),j=await r.json();if(id!=pide)return;if(!r.ok)throw Error(j.error);if($("gv").clientWidth<600){j.velas=j.velas.slice(-(j.actual?59:60));j.lineas=j.lineas.map(([t,l])=>[t,l.slice(-60)]);j.marcas=j.marcas.filter(m=>m[0]>=j.velas[0][0])}G=j;dibujar()}catch(e){if(id==pide&&!(G&&G.par==gp&&G.marco==gm)){G=null;$("gv").innerHTML="";pon("gr","");$("gi").textContent="Sin gráfico: "+e.message}}}
 function info(i){const V=G.velas.concat(G.actual?[G.actual]:[]),v=V[i??V.length-1];$("gi").textContent=`${f(v[0])}: apertura ${n(v[1])}, máximo ${n(v[2])}, mínimo ${n(v[3])}, ${i==null&&G.actual?"ahora":"cierre"} ${n(v[4])}`}
-function dibujar(){const W=Math.max(320,$("gv").clientWidth),H=Math.max(340,Math.min(640,innerHeight-300)),D=104,B=24,V=G.velas.concat(G.actual?[G.actual]:[]),N=V.length,w=(W-D)/N;
+function dibujar(){const W=Math.max(320,$("gv").clientWidth),H=Math.max(340,Math.min(640,innerHeight-(W<600?420:300))),D=104,B=24,V=G.velas.concat(G.actual?[G.actual]:[]),N=V.length,w=(W-D)/N;
 let lo=Math.min(...V.map(v=>v[3])),hi=Math.max(...V.map(v=>v[2]));for(const[,l]of G.lineas)for(const x of l)if(x!=null&&x>lo*.85&&x<hi*1.15){lo=Math.min(lo,x);hi=Math.max(hi,x)}if(G.pos){lo=Math.min(lo,G.pos.stop);hi=Math.max(hi,G.pos.precio)}
 const y=q=>10+(hi-q)/(hi-lo||1)*(H-B-20),X=i=>i*w+w/2;let s="";
 const et=[];G.lineas.forEach(([t,l],j)=>{const q=l.at(-1);if(q!=null&&q>=lo&&q<=hi)et.push([ETQ[t]||t,q,COL[j]])});et.push([G.actual?"Ahora":"Último",V[N-1][4],"var(--t)"]);if(G.pos)et.push(["Tu compra",G.pos.precio,"var(--a)"],["Stop",G.pos.stop,"var(--m)"]);

@@ -25,3 +25,9 @@ ACTUALIZAR
 Pulsa "Actualizar" en el panel. El bot descarga la versión nueva, la verifica
 y se reinicia solo. Tu cuenta simulada se conserva. Si la versión nueva no
 arranca, vuelve a la anterior.
+
+EN EL TELÉFONO
+1. Ten Tailscale abierto en la PC y en el teléfono, con la misma cuenta.
+2. En el panel de la PC, abre "Teléfono" y pulsa "Conectar teléfono".
+3. Escanea el código QR.
+Solo entra tu cuenta de Tailscale. La PC debe seguir encendida.

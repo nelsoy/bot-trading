@@ -1,17 +1,19 @@
 {
- "version": "1.2.0",
+ "version": "1.3.0",
  "notas": [
-  "Panel nuevo: gráfico grande, niveles marcados y todo a la vista",
-  "Secciones separadas para posiciones, operaciones, laboratorio y ajustes"
+  "Abre el panel en tu teléfono con Tailscale: sección Teléfono, con código QR",
+  "Panel adaptado a pantallas pequeñas"
  ],
  "archivos": {
-  "LEEME.txt": "f9b8ed8b54b4d840d98a917eaefebb24f0e52b922070aeb85b0ccb2f53f745e3",
+  "LEEME.txt": "680f0b9f3377b1818bde50ef549a5e9336fc7242938d2f65e7460bb031eb118c",
   "actualizar.py": "684c3d4d85d1599cc85f84dbf276961972428d0617b1dc04e6745cbf64022c3f",
-  "bot.py": "8cde6e029d0f3a5e359f863fc7c8f36e5f90484151506ee574de2230345cdbf0",
+  "bot.py": "848d89dde897687c5311de609ad825e99423cfcaa8aea817fd5fca36abda6c2d",
   "datos.py": "d6f8c43ad397cf6840284e1aabbd1bd97c7d37cbb44204488f54bbbb75aff806",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
+  "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "simulador.py": "ff922d74319153c775bd9583ea402625200dcbe5e69334f1f63be8cda1ee508a",
+  "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
-  "web/index.html": "19b9898896f607a49a2292a032ae38f9770088ba4b5fb7814a81f30657d48562"
+  "web/index.html": "fc0a6d1b4ee7d39f0ad6b54e0bc7e0d41179b8cbc11b82e56e36e5e0bc431bd2"
  }
 }
