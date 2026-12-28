@@ -2,7 +2,7 @@
 import csv, json, os, threading, time, traceback
 from datetime import datetime
 
-import actualizar, datos, motor
+import actualizar, datos, motor, scalping
 
 POR_DEFECTO = {
     "pares": ["BTC-USD", "ETH-USD", "SOL-USD"], "estrategia": "tendencia", "marco": "6h",
@@ -38,6 +38,7 @@ class Simulador:
         self.lock, self.red = threading.RLock(), threading.Lock()
         self.cot, self.error, self.ultimo_ok = {}, None, None
         self.lab = {"estado": "vacio", "avance": 0, "filas": [], "error": None}
+        self.scal = dict(self.lab)
         try:
             with open(self.archivo, encoding="utf-8") as f:
                 self.e = json.load(f)
@@ -303,6 +304,12 @@ class Simulador:
                 self.act.update(estado="buscando", texto="")
                 threading.Thread(target=self._actualizar, daemon=True).start()
                 return
+            elif a == "scalping":
+                if self.scal["estado"] == "corriendo":
+                    raise ValueError("la prueba ya está corriendo")
+                self.scal = {"estado": "corriendo", "avance": 0, "filas": [], "error": None}
+                threading.Thread(target=self._scalping, args=(dict(e["cfg"]),), daemon=True).start()
+                return
             elif a == "laboratorio":
                 if self.lab["estado"] == "corriendo":
                     raise ValueError("la prueba ya está corriendo")
@@ -312,6 +319,21 @@ class Simulador:
             else:
                 raise ValueError("acción desconocida")
             self.guardar()
+
+    def _scalping(self, cfg):
+        """Aparte de self.red: la descarga es larga y no debe frenar la vigilancia de los stops."""
+        try:
+            velas, series, n = datos.Velas(os.path.join(self.carpeta, "precios"), scalping.SEG), {}, len(cfg["pares"])
+            for i, p in enumerate(cfg["pares"]):
+                series[p] = velas.obtener(p, scalping.DIAS, lambda _, f, i=i: self.scal.update(avance=(i + f) / n * 0.85))
+            filas = scalping.laboratorio(series, cfg, lambda f: self.scal.update(avance=0.85 + 0.14 * f))
+            self.scal = {"estado": "listo", "avance": 1, "filas": filas, "error": None, "cfg": cfg,
+                         "desde": min(v[0][0] for v in series.values()), "hasta": max(v[-1][0] for v in series.values())}
+            with self.lock:
+                self.evento("Prueba de scalping terminada")
+        except Exception as x:
+            traceback.print_exc()
+            self.scal = {"estado": "error", "avance": 0, "filas": [], "error": f"{type(x).__name__}: {x}"}
 
     def _laboratorio(self, cfg):
         try:
@@ -379,5 +401,5 @@ class Simulador:
                     "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in e["posiciones"].values()),
                     "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "neto_cerrado": sum(o["neto"] for o in ops),
                     "posiciones": e["posiciones"], "operaciones": ops[-50:][::-1], "curva": e["curva"][::paso] + [[time.time(), val]],
-                    "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error, "ultimo_ok": self.ultimo_ok, "lab": self.lab, "act": self.act,
+                    "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error, "ultimo_ok": self.ultimo_ok, "lab": self.lab, "scal": self.scal, "act": self.act,
                     "estrategias": motor.ESTRATEGIAS, "rangos": RANGOS}

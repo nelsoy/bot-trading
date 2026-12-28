@@ -34,15 +34,15 @@ def _iso(t):
 
 
 class Velas:
-    """Velas de 1 h cerradas, guardadas en disco para no descargarlas de nuevo."""
+    """Velas cerradas (de 1 h si no se dice otra cosa), guardadas en disco para no descargarlas de nuevo."""
 
-    def __init__(self, carpeta):
-        self.carpeta = carpeta
+    def __init__(self, carpeta, seg=HORA):
+        self.carpeta, self.seg = carpeta, seg
         os.makedirs(carpeta, exist_ok=True)
         self.mem = {}
 
     def _ruta(self, par):
-        return os.path.join(self.carpeta, par + "-1h.csv")
+        return os.path.join(self.carpeta, par + ("-1h.csv" if self.seg == HORA else f"-{self.seg}s.csv"))
 
     def _leer(self, par):
         if par not in self.mem:
@@ -60,25 +60,25 @@ class Velas:
     def _bajar(self, par, desde, hasta, d, avisar=None):
         t = desde
         while t < hasta:
-            f = min(t + 299 * HORA, hasta)
-            for v in pedir(f"/products/{par}/candles?granularity=3600&start={_iso(t)}&end={_iso(f)}"):
+            f = min(t + 299 * self.seg, hasta)
+            for v in pedir(f"/products/{par}/candles?granularity={self.seg}&start={_iso(t)}&end={_iso(f)}"):
                 ts, lo, hi, op, cl, vol = int(v[0]), *map(float, v[1:6])
-                if ts % HORA == 0 and ts + HORA <= time.time() and 0 < lo <= min(op, cl) <= max(op, cl) <= hi:
+                if ts % self.seg == 0 and ts + self.seg <= time.time() and 0 < lo <= min(op, cl) <= max(op, cl) <= hi:
                     d[ts] = [ts, op, hi, lo, cl, vol]
-            t = f + HORA
+            t = f + self.seg
             if avisar:
                 avisar(par, min(1, (t - desde) / max(1, hasta - desde)))
             time.sleep(0.15)
 
     def obtener(self, par, dias, avisar=None):
         d = dict(self._leer(par))
-        ahora = int(time.time()) // HORA * HORA
+        ahora = int(time.time()) // self.seg * self.seg
         ini, n = ahora - dias * 86400, len(d)
         if d:
             if min(d) - ini > 2 * 86400:
                 self._bajar(par, ini, min(d), d, avisar)
-            if max(d) + HORA < ahora:
-                self._bajar(par, max(d) + HORA, ahora, d, avisar)
+            if max(d) + self.seg < ahora:
+                self._bajar(par, max(d) + self.seg, ahora, d, avisar)
         else:
             self._bajar(par, ini, ahora, d, avisar)
         out = [d[k] for k in sorted(d)]
