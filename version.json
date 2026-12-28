@@ -1,7 +1,7 @@
 {
- "version": "1.8.0",
+ "version": "1.9.0",
  "notas": [
-  "Laboratorio: torneo de ocho estrategias conocidas de GitHub contra la que usa el bot, en cripto y bolsa. Solo mide"
+  "Cripto: las órdenes esperan en el libro para pagar menos comisión, y si no se llenan salen al instante"
  ],
  "archivos": {
   "LEEME.txt": "a69b07f0d222aa7a6db2313199ce770b9d30279085668b3b7b3fce21fa242e79",
@@ -13,10 +13,10 @@
   "opciones.py": "92b4bbdb83b607bdbc036088c1b105d8222a6f8bf8f3a23b65de43deaa3bed83",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "scalping.py": "7cb4a4dadb33b44ce36b19b931a01d8dda66f0565191717eee86add8ecb04485",
-  "simulador.py": "cbc4fe712eb506f1a577ef3692ae71637859ad84c1b4aa5ff7f3ac56b4ac4d53",
+  "simulador.py": "34c2cd2942d5bc9d827f931c9b8a8a54f2253c63da6cab4d8f454c4109da9b4e",
   "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
   "torneo.py": "b886899a61b496f6da30107f670575dc59187c37c080b1583b429e106edb96c9",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
-  "web/index.html": "2c11be7bbcb94668f00305400e2afa3bd972111d21830778f966cd74a012ffc3"
+  "web/index.html": "0b40202f83cd91023152bed4fe4450e94e97e0735019e79e25ef4678ebb422eb"
  }
 }

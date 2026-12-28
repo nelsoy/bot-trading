@@ -7,10 +7,10 @@ import actualizar, datos, motor, scalping, torneo
 POR_DEFECTO = {
     "pares": ["BTC-USD", "ETH-USD", "SOL-USD"], "estrategia": "tendencia", "marco": "6h",
     "capital": 1000.0, "riesgo_pct": 1.0, "max_posicion_pct": 30.0, "stop_atr": 3.0,
-    "comision_pct": 0.90, "deslizamiento_pct": 0.05, "perdida_dia_pct": 3.0, "caida_max_pct": 15.0,
+    "comision_pct": 0.90, "orden": "espera", "comision_espera_pct": 0.50, "deslizamiento_pct": 0.05, "perdida_dia_pct": 3.0, "caida_max_pct": 15.0,
 }
 RANGOS = {"capital": (50, 1e6), "riesgo_pct": (0.1, 3), "max_posicion_pct": (5, 33), "stop_atr": (1, 8),
-          "comision_pct": (0, 3), "deslizamiento_pct": (0, 1), "perdida_dia_pct": (0.5, 10), "caida_max_pct": (3, 40)}
+          "comision_pct": (0, 3), "comision_espera_pct": (0, 3), "deslizamiento_pct": (0, 1), "perdida_dia_pct": (0.5, 10), "caida_max_pct": (3, 40)}
 
 
 def validar(nuevo, base):
@@ -22,7 +22,7 @@ def validar(nuevo, base):
             if not a <= v <= b:
                 raise ValueError(f"{k} debe estar entre {a:g} y {b:g}")
             cfg[k] = v
-        elif k == "estrategia" and v in motor.ESTRATEGIAS or k == "marco" and v in motor.MARCOS:
+        elif k == "estrategia" and v in motor.ESTRATEGIAS or k == "marco" and v in motor.MARCOS or k == "orden" and v in ("espera", "ya"):
             cfg[k] = v
         else:
             raise ValueError(f"valor no válido en {k}")
@@ -46,6 +46,7 @@ class Simulador:
         except FileNotFoundError:
             self.e = self._nuevo(dict(POR_DEFECTO))
         self.e["activo"] = bool(self.e.get("activo"))
+        self.e.setdefault("pendientes", {})
         self.act = {"estado": "", "texto": "", "version": actualizar.instalada(), "nueva": None, "notas": []}
         self._revisado = 0
         fallo = os.path.join(carpeta, "actualizacion_fallida.txt")
@@ -57,7 +58,7 @@ class Simulador:
     def _nuevo(self, cfg):
         return {"cfg": cfg, "activo": False, "efectivo": cfg["capital"], "posiciones": {}, "operaciones": [],
                 "curva": [], "pico": cfg["capital"], "dia": None, "valor_dia": cfg["capital"],
-                "vistas": {}, "freno": None, "eventos": []}
+                "vistas": {}, "freno": None, "eventos": [], "pendientes": {}}
 
     def guardar(self):
         tmp = self.archivo + ".tmp"
@@ -78,12 +79,15 @@ class Simulador:
         return self.e["efectivo"] + sum(p["cant"] * self.cot.get(k, {}).get("bid", p["ultimo"])
                                         for k, p in self.e["posiciones"].items())
 
-    def _vender(self, par, precio, motivo):
+    def _vender(self, par, precio, motivo, limite=False):
+        """limite: la orden esperaba en el libro, así que sale a su precio y paga la comisión menor."""
         e, c = self.e, self.e["cfg"]
         p = e["posiciones"].pop(par)
-        precio *= 1 - c["deslizamiento_pct"] / 100
+        e["pendientes"].pop(par, None)
+        if not limite:
+            precio *= 1 - c["deslizamiento_pct"] / 100
         bruto = p["cant"] * precio
-        com = bruto * c["comision_pct"] / 100
+        com = bruto * c["comision_espera_pct" if limite else "comision_pct"] / 100
         e["efectivo"] += bruto - com
         op = {"par": par, "entrada": p["t"], "salida": time.time(), "p_entrada": p["precio"], "p_salida": precio,
               "usd": p["usd"], "comisiones": p["com"] + com, "neto": bruto - com - p["usd"] - p["com"],
@@ -102,10 +106,40 @@ class Simulador:
         except OSError:
             self.evento("No pude escribir operaciones.csv (¿está abierto en Excel?). El panel sí guardó la operación.")
 
-    def _calculo(self, par, atr):
+    def _esperar(self, par, lado, atr, hasta):
+        """Deja la orden en el libro hasta que cierre la vela siguiente; si no se llena, se ejecuta al instante."""
+        lim = self.cot[par]["bid" if lado == "compra" else "ask"]
+        self.e["pendientes"][par] = {"lado": lado, "limite": lim, "atr": atr, "hasta": hasta, "t": time.time()}
+        self.evento(f"Orden de {lado} de {par} esperando a {lim:,.2f}")
+
+    def _pendientes(self, ahora, seg, activo):
+        """Se llena solo si el precio pasa de largo por la orden: tocarla no garantiza que te toque a ti."""
+        e = self.e
+        for p, o in list(e["pendientes"].items()):
+            q = self.cot.get(p)
+            compra = o["lado"] == "compra"
+            if compra and (p in e["posiciones"] or not activo or e["freno"]) or not compra and p not in e["posiciones"]:
+                del e["pendientes"][p]
+                if compra and p not in e["posiciones"]:
+                    self.evento(f"Orden de compra de {p} cancelada: el bot está en pausa o con freno")
+            elif not q:
+                continue
+            elif ahora < o["hasta"]:
+                if compra and q["ask"] < o["limite"]:
+                    del e["pendientes"][p]
+                    self._comprar(p, o["atr"], limite=o["limite"])
+                elif not compra and q["bid"] > o["limite"]:
+                    self._vender(p, o["limite"], "señal", True)
+            elif not compra:
+                self._vender(p, q["bid"], "señal")
+            elif ahora - o["hasta"] > seg * 0.1:
+                del e["pendientes"][p]
+                self.evento(f"Orden de compra de {p} vencida: ya es tarde para perseguir el precio")
+
+    def _calculo(self, par, atr, limite=None):
         """Precio, stop y dólares que compraría ahora con los límites de Ajustes."""
         c = self.e["cfg"]
-        precio = self.cot[par]["ask"] * (1 + c["deslizamiento_pct"] / 100)
+        precio = limite or self.cot[par]["ask"] * (1 + c["deslizamiento_pct"] / 100)
         stop = precio - c["stop_atr"] * atr
         return precio, stop, motor.tamano(self.valor(), self.e["efectivo"], precio, stop, c) if stop > 0 else 0
 
@@ -130,15 +164,16 @@ class Simulador:
         except (ValueError, IndexError):
             return None
 
-    def _comprar(self, par, atr, mano=False):
+    def _comprar(self, par, atr, mano=False, limite=None):
         e, c, q = self.e, self.e["cfg"], self.cot[par]
-        precio, stop, usd = self._calculo(par, atr)
+        precio, stop, usd = self._calculo(par, atr, limite)
         if usd < 10 and mano:
             raise ValueError("no queda dinero simulado para otra compra")
         if usd < 10:
             self.evento(f"Señal en {par}, pero el tamaño permitido es menor de 10 $")
             return
-        com = usd * c["comision_pct"] / 100
+        com = usd * c["comision_espera_pct" if limite else "comision_pct"] / 100
+        e["pendientes"].pop(par, None)
         e["efectivo"] -= usd + com
         e["posiciones"][par] = {"cant": usd / precio, "precio": precio, "usd": usd, "com": com, "stop": stop,
                                 "t": time.time(), "ultimo": q["bid"], "estrategia": c["estrategia"], "marco": c["marco"]}
@@ -189,17 +224,27 @@ class Simulador:
             elif not e["freno"] and val <= e["valor_dia"] * (1 - c["perdida_dia_pct"] / 100):
                 e["freno"] = "dia"
                 self.evento(f"Freno: pérdida diaria de {c['perdida_dia_pct']:g} %")
+            self._pendientes(ahora, seg, e["activo"])
             igual = c["marco"] == marco and c["estrategia"] == estr and e["activo"]
             for p, (com, ven, at) in sen.items():
                 if not igual:
                     break
                 e["vistas"][clave[p]] = cierre
+                espera, era = c["orden"] == "espera", e["pendientes"].get(p)
                 if p in e["posiciones"]:
-                    if ven:
+                    if ven and espera and not era:
+                        self._esperar(p, "venta", at, cierre + seg)
+                    elif ven and not espera:
                         self._vender(p, cot[p]["bid"], "señal")
-                elif com and not ven and not e["freno"]:
+                elif era and (ven or e["freno"]):
+                    del e["pendientes"][p]
+                    self.evento(f"Orden de compra de {p} cancelada: la señal cambió")
+                elif (com or era) and not ven and not e["freno"]:
                     if ahora - cierre <= seg * 0.1:
-                        self._comprar(p, at)
+                        if espera and not era:
+                            self._esperar(p, "compra", at, cierre + seg)
+                        else:
+                            self._comprar(p, era["atr"] if era else at)
                     else:
                         self.evento(f"Señal vieja en {p}: no se persigue el precio")
             if not e["curva"] or ahora - e["curva"][-1][0] >= 900:
@@ -293,6 +338,8 @@ class Simulador:
                     raise ValueError("para cambiar el capital, usa Empezar de cero")
                 if e["posiciones"] and (nuevo["estrategia"], nuevo["marco"]) != (e["cfg"]["estrategia"], e["cfg"]["marco"]):
                     raise ValueError("cierra las posiciones abiertas antes de cambiar de estrategia")
+                if (nuevo["estrategia"], nuevo["marco"], nuevo["orden"]) != (e["cfg"]["estrategia"], e["cfg"]["marco"], e["cfg"]["orden"]):
+                    e["pendientes"] = {}
                 e["cfg"] = nuevo
                 self.evento("Ajustes guardados")
             elif a == "cero":
@@ -444,6 +491,6 @@ class Simulador:
             return {"cfg": e["cfg"], "activo": e["activo"], "freno": e["freno"], "valor": val, "efectivo": e["efectivo"],
                     "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in e["posiciones"].values()),
                     "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "neto_cerrado": sum(o["neto"] for o in ops),
-                    "posiciones": e["posiciones"], "operaciones": ops[-50:][::-1], "curva": e["curva"][::paso] + [[time.time(), val]],
+                    "posiciones": e["posiciones"], "pendientes": e["pendientes"], "operaciones": ops[-50:][::-1], "curva": e["curva"][::paso] + [[time.time(), val]],
                     "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error, "ultimo_ok": self.ultimo_ok, "lab": self.lab, "scal": self.scal, "torn": self.torn, "act": self.act,
                     "estrategias": motor.ESTRATEGIAS, "rangos": RANGOS}
