@@ -5,6 +5,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 FUENTE = os.environ.get("BOT_FUENTE", "https://raw.githubusercontent.com/nelsoy/bot-trading/main/")
 DATOS = os.path.join(AQUI, "datos_bot")
 PENDIENTE = os.path.join(DATOS, "actualizacion.json")
+# Mientras se copia se usa otro nombre: si el lanzador ve PENDIENTE con el bot abierto hace más de 90 s, lo cree colgado y lo cierra
+COPIANDO = os.path.join(DATOS, "actualizacion_copiando.json")
 REINICIAR = 75  # código de salida que le pide al lanzador abrir de nuevo
 # lanzador.py e INICIAR.bat no se tocan: son los que pueden deshacer una actualización mala
 VALIDO = re.compile(r"(web/)?[a-z_]+\.(py|html)|LEEME\.txt")
@@ -76,7 +78,7 @@ def aplicar(nuevos):
         if os.path.exists(viejo):
             os.makedirs(os.path.dirname(os.path.join(respaldo, ruta)), exist_ok=True)
             shutil.copy2(viejo, os.path.join(respaldo, ruta))
-    with open(PENDIENTE, "w", encoding="utf-8") as f:
+    with open(COPIANDO, "w", encoding="utf-8") as f:
         json.dump({"respaldo": respaldo, "nuevos": list(nuevos)}, f)
     for ruta, b in nuevos.items():
         destino = os.path.join(AQUI, ruta)
@@ -91,6 +93,11 @@ def aplicar(nuevos):
                 if i == 19:
                     raise
                 time.sleep(0.25)
+
+
+def entregar():
+    """Copia terminada: avisa al lanzador. Hay que cerrar el programa justo después."""
+    os.replace(COPIANDO, PENDIENTE)
 
 
 def confirmar():

@@ -39,6 +39,12 @@ def _modulos():
     from telefono import Telefono
 
 
+# Se cortó la luz a mitad de una copia: se le pasa al lanzador para que restaure el respaldo
+_a_medias = os.path.join(AQUI, "datos_bot", "actualizacion_copiando.json")
+if __name__ == "__main__" and os.path.exists(_a_medias) and os.environ.get("BOT_LANZADOR"):
+    os.replace(_a_medias, _a_medias.replace("_copiando", ""))
+    os._exit(1)
+
 insistir(_modulos)
 
 PUERTO = int(os.environ.get("BOT_PUERTO", "8790"))

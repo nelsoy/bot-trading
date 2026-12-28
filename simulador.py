@@ -237,6 +237,7 @@ class Simulador:
                 self.evento(f"Actualizando de {self.act['version']} a {m['version']}")
                 self.guardar()
                 actualizar.aplicar(nuevos)
+                actualizar.entregar()
                 os._exit(actualizar.REINICIAR)
         except Exception as x:
             traceback.print_exc()
@@ -246,7 +247,8 @@ class Simulador:
             except OSError:
                 pass
             self.act.update(estado="error", texto=str(x))
-            if os.path.exists(actualizar.PENDIENTE):
+            if os.path.exists(actualizar.COPIANDO):
+                actualizar.entregar()
                 os._exit(1)  # quedó a medias: el lanzador restaura el respaldo
 
     def vigilar_version(self):
