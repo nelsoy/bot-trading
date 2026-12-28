@@ -1,0 +1,16 @@
+{
+ "version": "1.1.0",
+ "notas": [
+  "Gráficos de velas con niveles de compra y venta",
+  "Botón Actualizar"
+ ],
+ "archivos": {
+  "LEEME.txt": "f9b8ed8b54b4d840d98a917eaefebb24f0e52b922070aeb85b0ccb2f53f745e3",
+  "actualizar.py": "684c3d4d85d1599cc85f84dbf276961972428d0617b1dc04e6745cbf64022c3f",
+  "bot.py": "a6c04876e2732bccd7db9956fa94f306c7e848d24421734f2114b364796d7f98",
+  "datos.py": "d6f8c43ad397cf6840284e1aabbd1bd97c7d37cbb44204488f54bbbb75aff806",
+  "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
+  "simulador.py": "ff922d74319153c775bd9583ea402625200dcbe5e69334f1f63be8cda1ee508a",
+  "web/index.html": "0645f7a5bd77e99258b1c55a75aab8d554037b991f0b42d7ebede3264e33505a"
+ }
+}

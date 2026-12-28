@@ -1,0 +1,27 @@
+BOT DE TRADING SIMULADO (separado del bot de Kalshi)
+
+ABRIR
+1. Descomprime la carpeta en tu PC, por ejemplo en Documentos.
+   No la pongas en Google Drive: la sincronización puede dañar los datos.
+2. Haz doble clic en INICIAR.bat. El panel se abre en el navegador.
+3. Pulsa "Correr prueba" en el Laboratorio y espera unos minutos.
+4. Elige una estrategia con "Usar" y pulsa "Activar simulación".
+
+Deja abierta la ventana negra: si la cierras, el bot se apaga y no vigila los stops.
+La PC tampoco debe entrar en suspensión.
+
+QUÉ HACE
+- Lee precios públicos de Coinbase de BTC, ETH y SOL. No pide cuenta ni claves.
+- Compra y vende con dinero ficticio, descontando comisiones.
+- No contiene código para enviar órdenes reales.
+- Guarda todo en datos_bot. operaciones.csv se abre con Excel.
+
+COMISIÓN
+Viene en 0.90 % por lado. Cámbiala en Ajustes por la que te cobre tu exchange.
+
+Un buen resultado en el pasado o en simulado no garantiza ganancias.
+
+ACTUALIZAR
+Pulsa "Actualizar" en el panel. El bot descarga la versión nueva, la verifica
+y se reinicia solo. Tu cuenta simulada se conserva. Si la versión nueva no
+arranca, vuelve a la anterior.

@@ -1,0 +1,344 @@
+"""Cuenta simulada. Este programa no contiene ninguna función para enviar órdenes reales."""
+import csv, json, os, threading, time, traceback
+from datetime import datetime
+
+import actualizar, datos, motor
+
+POR_DEFECTO = {
+    "pares": ["BTC-USD", "ETH-USD", "SOL-USD"], "estrategia": "tendencia", "marco": "6h",
+    "capital": 1000.0, "riesgo_pct": 1.0, "max_posicion_pct": 30.0, "stop_atr": 3.0,
+    "comision_pct": 0.90, "deslizamiento_pct": 0.05, "perdida_dia_pct": 3.0, "caida_max_pct": 15.0,
+}
+RANGOS = {"capital": (50, 1e6), "riesgo_pct": (0.1, 3), "max_posicion_pct": (5, 33), "stop_atr": (1, 8),
+          "comision_pct": (0, 3), "deslizamiento_pct": (0, 1), "perdida_dia_pct": (0.5, 10), "caida_max_pct": (3, 40)}
+
+
+def validar(nuevo, base):
+    cfg = dict(base)
+    for k, v in nuevo.items():
+        if k in RANGOS:
+            v = float(v)
+            a, b = RANGOS[k]
+            if not a <= v <= b:
+                raise ValueError(f"{k} debe estar entre {a:g} y {b:g}")
+            cfg[k] = v
+        elif k == "estrategia" and v in motor.ESTRATEGIAS or k == "marco" and v in motor.MARCOS:
+            cfg[k] = v
+        else:
+            raise ValueError(f"valor no válido en {k}")
+    return cfg
+
+
+class Simulador:
+    def __init__(self, carpeta):
+        self.carpeta = carpeta
+        os.makedirs(carpeta, exist_ok=True)
+        self.archivo = os.path.join(carpeta, "estado.json")
+        self.velas = datos.Velas(os.path.join(carpeta, "precios"))
+        self.lock, self.red = threading.RLock(), threading.Lock()
+        self.cot, self.error, self.ultimo_ok = {}, None, None
+        self.lab = {"estado": "vacio", "avance": 0, "filas": [], "error": None}
+        try:
+            with open(self.archivo, encoding="utf-8") as f:
+                self.e = json.load(f)
+            self.e["cfg"] = {**POR_DEFECTO, **self.e["cfg"]}
+        except FileNotFoundError:
+            self.e = self._nuevo(dict(POR_DEFECTO))
+        self.e["activo"] = bool(self.e.get("activo"))
+        self.act = {"estado": "", "texto": "", "version": actualizar.instalada(), "nueva": None, "notas": []}
+        self._revisado = 0
+        fallo = os.path.join(carpeta, "actualizacion_fallida.txt")
+        if os.path.exists(fallo):
+            self.act.update(estado="error", texto=open(fallo, encoding="utf-8").read())
+            self.evento(self.act["texto"])
+            os.remove(fallo)
+
+    def _nuevo(self, cfg):
+        return {"cfg": cfg, "activo": False, "efectivo": cfg["capital"], "posiciones": {}, "operaciones": [],
+                "curva": [], "pico": cfg["capital"], "dia": None, "valor_dia": cfg["capital"],
+                "vistas": {}, "freno": None, "eventos": []}
+
+    def guardar(self):
+        tmp = self.archivo + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.e, f, ensure_ascii=False)
+        for i in range(10):  # el antivirus de Windows puede retener el archivo un instante
+            try:
+                os.replace(tmp, self.archivo)
+                return
+            except PermissionError:
+                time.sleep(0.1)
+        raise OSError("no pude guardar el estado")
+
+    def evento(self, txt):
+        self.e["eventos"] = ([[time.time(), txt]] + self.e["eventos"])[:100]
+
+    def valor(self):
+        return self.e["efectivo"] + sum(p["cant"] * self.cot.get(k, {}).get("bid", p["ultimo"])
+                                        for k, p in self.e["posiciones"].items())
+
+    def _vender(self, par, precio, motivo):
+        e, c = self.e, self.e["cfg"]
+        p = e["posiciones"].pop(par)
+        precio *= 1 - c["deslizamiento_pct"] / 100
+        bruto = p["cant"] * precio
+        com = bruto * c["comision_pct"] / 100
+        e["efectivo"] += bruto - com
+        op = {"par": par, "entrada": p["t"], "salida": time.time(), "p_entrada": p["precio"], "p_salida": precio,
+              "usd": p["usd"], "comisiones": p["com"] + com, "neto": bruto - com - p["usd"] - p["com"],
+              "motivo": motivo, "estrategia": p["estrategia"], "marco": p["marco"]}
+        e["operaciones"].append(op)
+        self.evento(f"Vendió {par} ({motivo}): {op['neto']:+.2f} $")
+        ruta = os.path.join(self.carpeta, "operaciones.csv")
+        try:
+            nuevo = not os.path.exists(ruta)
+            with open(ruta, "a", newline="", encoding="utf-8-sig" if nuevo else "utf-8") as f:
+                w = csv.writer(f)
+                if nuevo:
+                    w.writerow(list(op))
+                w.writerow([datetime.fromtimestamp(v).strftime("%Y-%m-%d %H:%M:%S") if k in ("entrada", "salida")
+                            else round(v, 6) if isinstance(v, float) else v for k, v in op.items()])
+        except OSError:
+            self.evento("No pude escribir operaciones.csv (¿está abierto en Excel?). El panel sí guardó la operación.")
+
+    def _comprar(self, par, atr):
+        e, c, q = self.e, self.e["cfg"], self.cot[par]
+        precio = q["ask"] * (1 + c["deslizamiento_pct"] / 100)
+        stop = precio - c["stop_atr"] * atr
+        usd = motor.tamano(self.valor(), e["efectivo"], precio, stop, c) if stop > 0 else 0
+        if usd < 10:
+            self.evento(f"Señal en {par}, pero el tamaño permitido es menor de 10 $")
+            return
+        com = usd * c["comision_pct"] / 100
+        e["efectivo"] -= usd + com
+        e["posiciones"][par] = {"cant": usd / precio, "precio": precio, "usd": usd, "com": com, "stop": stop,
+                                "t": time.time(), "ultimo": q["bid"], "estrategia": c["estrategia"], "marco": c["marco"]}
+        self.evento(f"Compró {usd:.2f} $ de {par} a {precio:,.2f}")
+
+    def paso(self, ahora=None):
+        """Una vuelta: precios, stops, límites y, si cerró una vela, señales."""
+        ahora = ahora or time.time()
+        with self.lock:
+            pares, marco, estr = list(self.e["cfg"]["pares"]), self.e["cfg"]["marco"], self.e["cfg"]["estrategia"]
+        cot = {p: datos.cotizacion(p) for p in pares}
+        seg = motor.MARCOS[marco]
+        cierre = int(ahora) // seg * seg
+        with self.lock:
+            clave = {p: f"{p}|{marco}|{estr}" for p in pares}
+            faltan = [p for p in pares if self.e["activo"] and self.e["vistas"].get(clave[p]) != cierre]
+        sen = {}
+        if faltan and ahora - cierre >= 5:  # margen para que Coinbase publique la vela
+            with self.red:
+                for p in faltan:
+                    v = self.velas.obtener(p, max(30, motor.CALENTAMIENTO * 2 * seg // 86400))
+                    v = [x for x in motor.agrupar([list(x) for x in v], seg) if x[0] + seg <= cierre]
+                    if len(v) < motor.CALENTAMIENTO or v[-1][0] + seg != cierre:
+                        continue  # la vela todavía no está completa: se reintenta en la próxima vuelta
+                    a, b, at = motor.senales(estr, v)
+                    sen[p] = (a[-1], b[-1], at[-1])
+        with self.lock:
+            e = self.e
+            self.cot.update(cot)
+            for p, pos in e["posiciones"].items():
+                if p in cot:
+                    pos["ultimo"] = cot[p]["bid"]
+            # Los stops funcionan aunque el bot esté en pausa
+            for p in list(e["posiciones"]):
+                if p in cot and cot[p]["bid"] <= e["posiciones"][p]["stop"]:
+                    self._vender(p, cot[p]["bid"], "stop")
+            val, hoy = self.valor(), datetime.fromtimestamp(ahora).strftime("%Y-%m-%d")
+            if e["dia"] != hoy:
+                e["dia"], e["valor_dia"] = hoy, val
+                if e["freno"] == "dia":
+                    e["freno"] = None
+                    self.evento("Nuevo día: se quitó el freno diario")
+            e["pico"] = max(e["pico"], val)
+            c = e["cfg"]
+            if e["freno"] != "caida" and val <= e["pico"] * (1 - c["caida_max_pct"] / 100):
+                e["freno"] = "caida"
+                self.evento(f"Freno: la cuenta cayó {c['caida_max_pct']:g} % desde su máximo")
+            elif not e["freno"] and val <= e["valor_dia"] * (1 - c["perdida_dia_pct"] / 100):
+                e["freno"] = "dia"
+                self.evento(f"Freno: pérdida diaria de {c['perdida_dia_pct']:g} %")
+            igual = c["marco"] == marco and c["estrategia"] == estr and e["activo"]
+            for p, (com, ven, at) in sen.items():
+                if not igual:
+                    break
+                e["vistas"][clave[p]] = cierre
+                if p in e["posiciones"]:
+                    if ven:
+                        self._vender(p, cot[p]["bid"], "señal")
+                elif com and not ven and not e["freno"]:
+                    if ahora - cierre <= seg * 0.1:
+                        self._comprar(p, at)
+                    else:
+                        self.evento(f"Señal vieja en {p}: no se persigue el precio")
+            if not e["curva"] or ahora - e["curva"][-1][0] >= 900:
+                e["curva"] = (e["curva"] + [[ahora, round(self.valor(), 2)]])[-6000:]
+            self.error, self.ultimo_ok = None, ahora
+            self.guardar()
+
+    def ciclo(self):
+        while True:
+            try:
+                self.paso()
+            except Exception as x:  # sin internet o respuesta rara: se reintenta
+                traceback.print_exc()
+                self.error = f"{type(x).__name__}: {x}"
+            time.sleep(20)
+
+    def buscar_version(self):
+        self._revisado = time.time()
+        self.act.update(estado="buscando", texto="")
+        try:
+            m = actualizar.buscar()
+            self.act.update(estado="hay" if m else "al_dia", nueva=m and m["version"], notas=m["notas"] if m else [])
+            return m
+        except Exception as x:
+            self.act.update(estado="error", texto=str(x))
+
+    def _actualizar(self):
+        m = self.buscar_version()
+        if not m:
+            return
+        try:
+            self.act["estado"] = "instalando"
+            nuevos = actualizar.preparar(m)
+            with self.lock:  # nada opera mientras se cambian los archivos
+                self.evento(f"Actualizando de {self.act['version']} a {m['version']}")
+                self.guardar()
+                actualizar.aplicar(nuevos)
+                os._exit(actualizar.REINICIAR)
+        except Exception as x:
+            traceback.print_exc()
+            self.act.update(estado="error", texto=str(x))
+            if os.path.exists(actualizar.PENDIENTE):
+                os._exit(1)  # quedó a medias: el lanzador restaura el respaldo
+
+    def vigilar_version(self):
+        while True:
+            if time.time() - self._revisado > 3600 and self.act["estado"] not in ("instalando", "buscando"):
+                self.buscar_version()
+            time.sleep(60)
+
+    # ---- acciones del panel ----
+    def accion(self, a, d):
+        with self.lock:
+            e = self.e
+            if a == "activar":
+                e["activo"] = True
+                self.evento("Bot simulado activado")
+            elif a == "pausar":
+                e["activo"] = False
+                self.evento("Bot en pausa (los stops siguen vigilados)")
+            elif a == "reanudar":
+                e["freno"], e["pico"], e["valor_dia"] = None, self.valor(), self.valor()
+                self.evento("Freno quitado a mano")
+            elif a == "cerrar":
+                if d.get("par") not in e["posiciones"]:
+                    raise ValueError("esa posición ya no existe")
+                if not self.cot.get(d["par"]) or time.time() - (self.ultimo_ok or 0) > 90:
+                    raise ValueError("no hay un precio reciente; espera a que vuelva la conexión")
+                self._vender(d["par"], self.cot[d["par"]]["bid"], "manual")
+            elif a == "config":
+                nuevo = validar(d.get("cfg", {}), e["cfg"])
+                if nuevo["capital"] != e["cfg"]["capital"]:
+                    raise ValueError("para cambiar el capital, usa Empezar de cero")
+                if e["posiciones"] and (nuevo["estrategia"], nuevo["marco"]) != (e["cfg"]["estrategia"], e["cfg"]["marco"]):
+                    raise ValueError("cierra las posiciones abiertas antes de cambiar de estrategia")
+                e["cfg"] = nuevo
+                self.evento("Ajustes guardados")
+            elif a == "cero":
+                cfg = validar({"capital": d.get("capital", e["cfg"]["capital"])}, e["cfg"])
+                for n in ("estado.json", "operaciones.csv"):  # se archiva, no se borra
+                    r = os.path.join(self.carpeta, n)
+                    if os.path.exists(r):
+                        os.replace(r, os.path.join(self.carpeta, time.strftime("%Y%m%d-%H%M%S-") + n))
+                self.e = self._nuevo(cfg)
+                self.evento("Cuenta simulada nueva")
+            elif a == "actualizar":
+                if not os.environ.get("BOT_LANZADOR"):
+                    raise ValueError("abre el bot con INICIAR.bat para poder actualizarlo")
+                if self.act["estado"] in ("instalando", "buscando"):
+                    raise ValueError("ya se está actualizando")
+                self.act.update(estado="buscando", texto="")
+                threading.Thread(target=self._actualizar, daemon=True).start()
+                return
+            elif a == "laboratorio":
+                if self.lab["estado"] == "corriendo":
+                    raise ValueError("la prueba ya está corriendo")
+                self.lab = {"estado": "corriendo", "avance": 0, "filas": [], "error": None}
+                threading.Thread(target=self._laboratorio, args=(dict(e["cfg"]),), daemon=True).start()
+                return
+            else:
+                raise ValueError("acción desconocida")
+            self.guardar()
+
+    def _laboratorio(self, cfg):
+        try:
+            series, n = {}, len(cfg["pares"])
+            with self.red:
+                for i, p in enumerate(cfg["pares"]):
+                    series[p] = [list(x) for x in self.velas.obtener(
+                        p, 730, lambda _, f, i=i: self.lab.update(avance=(i + f) / n * 0.9))]
+            filas = motor.laboratorio(series, cfg)
+            t = [v[-1][0] for v in series.values()]
+            self.lab = {"estado": "listo", "avance": 1, "filas": filas, "error": None,
+                        "desde": min(v[0][0] for v in series.values()), "hasta": max(t), "cfg": cfg}
+        except Exception as x:
+            traceback.print_exc()
+            self.lab = {"estado": "error", "avance": 0, "filas": [], "error": f"{type(x).__name__}: {x}"}
+
+    def grafico(self, par, marco):
+        with self.lock:
+            c = dict(self.e["cfg"])
+            if par not in c["pares"] or marco not in motor.MARCOS:
+                raise ValueError("gráfico no válido")
+            q = dict(self.cot.get(par, {}))
+            pos = self.e["posiciones"].get(par)
+            marcas = [m for o in self.e["operaciones"] if o["par"] == par
+                      for m in ([o["entrada"], o["p_entrada"], "c"], [o["salida"], o["p_salida"], "v"])]
+            if pos:
+                marcas.append([pos["t"], pos["precio"], "c"])
+            pos = dict(pos) if pos else None
+        seg = motor.MARCOS[marco]
+        dias = max(30, motor.CALENTAMIENTO * 2 * seg // 86400)
+        if self.red.acquire(timeout=0.5):
+            try:
+                v = self.velas.obtener(par, dias)
+            finally:
+                self.red.release()
+        else:  # el laboratorio está descargando: usa lo que ya hay
+            d = dict(self.velas.mem.get(par, {}))
+            v = [d[k] for k in sorted(d) if k > time.time() - dias * 86400]
+        cierre = int(time.time()) // seg * seg
+        todas = motor.agrupar([list(x) for x in v], seg)
+        cerradas = [x for x in todas if x[0] + seg <= cierre]
+        if len(cerradas) < 60:
+            raise ValueError("todavía no hay suficientes precios; se están descargando")
+        lin, req = motor.lineas(c["estrategia"], cerradas)
+        actual = next((x for x in todas if x[0] == cierre), None)
+        if q:  # vela que se está formando, completada con el precio actual
+            p = q["precio"]
+            actual = [cierre, actual[1], max(actual[2], p), min(actual[3], p), p, 0] if actual else [cierre, p, p, p, p, 0]
+        n = 120
+        return {"par": par, "marco": marco, "velas": cerradas[-n:], "actual": actual,
+                "lineas": [[k, x[-n:]] for k, x in lin], "requisitos": req if marco == c["marco"] else None,
+                "marco_bot": c["marco"], "proximo": cierre + seg, "pos": pos,
+                "marcas": [m for m in marcas if m[0] >= cerradas[-n:][0][0]]}
+
+    def estado(self):
+        with self.lock:
+            e, ops = self.e, self.e["operaciones"]
+            val = self.valor()
+            pico = caida = 0
+            for _, v in e["curva"] + [[0, val]]:
+                pico = max(pico, v)
+                caida = max(caida, (pico - v) / pico * 100)
+            paso = max(1, len(e["curva"]) // 400)
+            return {"cfg": e["cfg"], "activo": e["activo"], "freno": e["freno"], "valor": val, "efectivo": e["efectivo"],
+                    "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in e["posiciones"].values()),
+                    "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "neto_cerrado": sum(o["neto"] for o in ops),
+                    "posiciones": e["posiciones"], "operaciones": ops[-50:][::-1], "curva": e["curva"][::paso] + [[time.time(), val]],
+                    "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error, "ultimo_ok": self.ultimo_ok, "lab": self.lab, "act": self.act,
+                    "estrategias": motor.ESTRATEGIAS, "rangos": RANGOS}
