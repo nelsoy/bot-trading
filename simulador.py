@@ -2,7 +2,7 @@
 import csv, json, os, threading, time, traceback
 from datetime import datetime
 
-import actualizar, datos, motor, scalping
+import actualizar, datos, motor, scalping, torneo
 
 POR_DEFECTO = {
     "pares": ["BTC-USD", "ETH-USD", "SOL-USD"], "estrategia": "tendencia", "marco": "6h",
@@ -38,7 +38,7 @@ class Simulador:
         self.lock, self.red = threading.RLock(), threading.Lock()
         self.cot, self.error, self.ultimo_ok = {}, None, None
         self.lab = {"estado": "vacio", "avance": 0, "filas": [], "error": None}
-        self.scal = dict(self.lab)
+        self.scal, self.torn, self.bolsa = dict(self.lab), dict(self.lab), None
         try:
             with open(self.archivo, encoding="utf-8") as f:
                 self.e = json.load(f)
@@ -311,6 +311,12 @@ class Simulador:
                 self.act.update(estado="buscando", texto="")
                 threading.Thread(target=self._actualizar, daemon=True).start()
                 return
+            elif a == "torneo":
+                if self.torn["estado"] == "corriendo":
+                    raise ValueError("el torneo ya está corriendo")
+                self.torn = {"estado": "corriendo", "avance": 0, "grupos": [], "error": None}
+                threading.Thread(target=self._torneo, args=(dict(e["cfg"]),), daemon=True).start()
+                return
             elif a == "scalping":
                 if self.scal["estado"] == "corriendo":
                     raise ValueError("la prueba ya está corriendo")
@@ -326,6 +332,37 @@ class Simulador:
             else:
                 raise ValueError("acción desconocida")
             self.guardar()
+
+    def _torneo(self, cfg):
+        """También aparte de self.red, para no frenar la vigilancia de los stops."""
+        try:
+            grupos, avisos = [], []
+            if self.bolsa:
+                try:
+                    v = self.bolsa(torneo.BOLSA, 3900)
+                    if v is None:
+                        avisos.append("Bolsa: conecta Alpaca para incluirla.")
+                    else:
+                        v = {s: [b[:5] for b in x] for s, x in v.items() if len(x) > 1000}
+                        act = {s: torneo.rendir(x, torneo.ruptura(x, 20, 10, 50, 14, 3), 0.0005) for s, x in v.items()}
+                        grupos.append(torneo.grupo("Bolsa", v, act, 252, 0.25, 0.0005))
+                except Exception as x:
+                    traceback.print_exc()
+                    avisos.append(f"Bolsa: no se pudo completar ({x}).")
+            velas, dia, act, n = datos.Velas(os.path.join(self.carpeta, "precios"), 21600), {}, {}, len(torneo.CRIPTO)
+            costo = (cfg["comision_pct"] + cfg["deslizamiento_pct"]) / 100
+            for i, p in enumerate(torneo.CRIPTO):
+                x = velas.obtener(p, torneo.DIAS, lambda _, f, i=i: self.torn.update(avance=0.05 + (i + f) / n * 0.88))
+                if len(x) > 4000:
+                    dia[p] = torneo.diarias(x)
+                    act[p] = torneo.rendir(x, torneo.ruptura(x, 48, 24, 200, 14, 3), costo)
+            grupos.insert(0, torneo.grupo("Cripto", dia, act, 365, 0.25, costo))
+            self.torn = {"estado": "listo", "avance": 1, "grupos": grupos, "avisos": avisos, "error": None, "costo": costo * 100}
+            with self.lock:
+                self.evento("Torneo de estrategias terminado")
+        except Exception as x:
+            traceback.print_exc()
+            self.torn = {"estado": "error", "avance": 0, "grupos": [], "error": f"{type(x).__name__}: {x}"}
 
     def _scalping(self, cfg):
         """Aparte de self.red: la descarga es larga y no debe frenar la vigilancia de los stops."""
@@ -408,5 +445,5 @@ class Simulador:
                     "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in e["posiciones"].values()),
                     "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "neto_cerrado": sum(o["neto"] for o in ops),
                     "posiciones": e["posiciones"], "operaciones": ops[-50:][::-1], "curva": e["curva"][::paso] + [[time.time(), val]],
-                    "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error, "ultimo_ok": self.ultimo_ok, "lab": self.lab, "scal": self.scal, "act": self.act,
+                    "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error, "ultimo_ok": self.ultimo_ok, "lab": self.lab, "scal": self.scal, "torn": self.torn, "act": self.act,
                     "estrategias": motor.ESTRATEGIAS, "rangos": RANGOS}

@@ -152,6 +152,7 @@ if __name__ == "__main__":
     SIM = insistir(lambda: Simulador(os.path.join(AQUI, "datos_bot")))
     TEL = insistir(lambda: Telefono(os.path.join(AQUI, "datos_bot"), PUERTO))
     OPC = insistir(lambda: Opciones(os.path.join(AQUI, "datos_bot")))
+    SIM.bolsa = lambda s, dias: OPC.api.velas(s, dias, "all") if OPC.api else None
     ACC = insistir(lambda: Acciones(os.path.join(AQUI, "datos_bot"), OPC))
     threading.Thread(target=SIM.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()

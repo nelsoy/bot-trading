@@ -40,11 +40,11 @@ class Alpaca:
     def acciones(self, simbolos):
         return self.pedir(DATOS, "/v2/stocks/snapshots", symbols=",".join(simbolos), feed="iex")
 
-    def velas(self, simbolos):
+    def velas(self, simbolos, dias=400, ajuste="split"):
         """Velas diarias [t, apertura, máximo, mínimo, cierre, fecha]. El plan gratis pide 15 minutos de retraso."""
         fin = datetime.now(timezone.utc) - timedelta(minutes=16)
-        q = {"symbols": ",".join(simbolos), "timeframe": "1Day", "start": (fin - timedelta(days=400)).strftime("%Y-%m-%d"),
-             "end": fin.strftime("%Y-%m-%dT%H:%M:%SZ"), "adjustment": "split", "feed": "sip", "limit": 10000}
+        q = {"symbols": ",".join(simbolos), "timeframe": "1Day", "start": (fin - timedelta(days=dias)).strftime("%Y-%m-%d"),
+             "end": fin.strftime("%Y-%m-%dT%H:%M:%SZ"), "adjustment": ajuste, "feed": "sip", "limit": 10000}
         out, pag = {s: [] for s in simbolos}, None
         for _ in range(10):
             d = self.pedir(DATOS, "/v2/stocks/bars", **q, **({"page_token": pag} if pag else {}))
