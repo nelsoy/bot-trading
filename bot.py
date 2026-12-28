@@ -1,15 +1,46 @@
 """Bot de trading SIMULADO. Abre el panel en el navegador."""
-import json, os, secrets, sys, threading, time, webbrowser
+import json, os, secrets, sys, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
 from urllib.parse import parse_qs, urlsplit
 
-import actualizar
-from opciones import Opciones
-from simulador import Simulador
-from telefono import Telefono
-
 AQUI = os.path.dirname(os.path.abspath(__file__))
+ERRORES = os.path.join(AQUI, "datos_bot", "error_inicio.txt")
+
+
+def anotar():
+    """Guarda el error de arranque; el panel lo muestra cuando el bot logra abrir."""
+    traceback.print_exc()
+    try:
+        os.makedirs(os.path.dirname(ERRORES), exist_ok=True)
+        with open(ERRORES, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + traceback.format_exc() + "\n")
+    except OSError:
+        pass
+
+
+def insistir(f, veces=20):
+    """Windows (antivirus o copia en la nube) puede retener un archivo recién escrito unos segundos."""
+    for i in range(veces):
+        try:
+            return f()
+        except Exception as x:
+            if i == 0 or i == veces - 1:
+                anotar()
+            if i == veces - 1 or not isinstance(x, (OSError, ImportError, ValueError)):
+                raise
+            time.sleep(0.5)
+
+
+def _modulos():
+    global actualizar, Opciones, Simulador, Telefono
+    import actualizar
+    from opciones import Opciones
+    from simulador import Simulador
+    from telefono import Telefono
+
+
+insistir(_modulos)
+
 PUERTO = int(os.environ.get("BOT_PUERTO", "8790"))
 CLAVE = secrets.token_urlsafe(24)
 ANFITRIONES = {f"127.0.0.1:{PUERTO}", f"localhost:{PUERTO}"}
@@ -109,22 +140,33 @@ if __name__ == "__main__":
         print("El bot ya está abierto. Abriendo el panel:", url)
         webbrowser.open(url)
         sys.exit(0)
-    SIM = Simulador(os.path.join(AQUI, "datos_bot"))
-    TEL = Telefono(os.path.join(AQUI, "datos_bot"), PUERTO)
-    OPC = Opciones(os.path.join(AQUI, "datos_bot"))
+    SIM = insistir(lambda: Simulador(os.path.join(AQUI, "datos_bot")))
+    TEL = insistir(lambda: Telefono(os.path.join(AQUI, "datos_bot"), PUERTO))
+    OPC = insistir(lambda: Opciones(os.path.join(AQUI, "datos_bot")))
     threading.Thread(target=SIM.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()
     threading.Thread(target=SIM.vigilar_version, daemon=True).start()
     print("Bot de trading SIMULADO en marcha:", url)
     print("Deja esta ventana abierta. Para apagarlo, ciérrala.")
-    OPC.estado()
-    SIM.estado()  # si la versión nueva está rota, falla aquí y el lanzador vuelve a la anterior
-    with open(os.path.join(AQUI, "web", "index.html"), encoding="utf-8") as f:
-        if "__CLAVE__" not in f.read():
-            sys.exit(1)
-    if actualizar.confirmar():
+    insistir(OPC.estado)
+    insistir(SIM.estado)  # si la versión nueva está rota, falla aquí y el lanzador vuelve a la anterior
+
+    def _pagina():
+        with open(os.path.join(AQUI, "web", "index.html"), encoding="utf-8") as f:
+            return f.read()
+    if "__CLAVE__" not in insistir(_pagina):
+        sys.exit(1)
+    if insistir(actualizar.confirmar):
         SIM.evento(f"Versión {actualizar.instalada()} instalada")
         print("Actualizado a la versión", actualizar.instalada())
+    try:
+        with open(ERRORES, encoding="utf-8") as f:
+            causas = [x for x in f.read().splitlines() if x and not x.startswith((" ", "Traceback", "20", "During", "The above"))]
+        os.replace(ERRORES, ERRORES[:-4] + "_visto.txt")
+        for x in list(dict.fromkeys(causas))[-3:]:
+            SIM.evento("Problema al arrancar, ya superado: " + x[:200])
+    except OSError:
+        pass
     if "--sin-navegador" not in sys.argv:
         webbrowser.open(url)
     try:

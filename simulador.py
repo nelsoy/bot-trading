@@ -240,6 +240,11 @@ class Simulador:
                 os._exit(actualizar.REINICIAR)
         except Exception as x:
             traceback.print_exc()
+            try:
+                with open(os.path.join(self.carpeta, "error_inicio.txt"), "a", encoding="utf-8") as f:
+                    f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + "al copiar la actualización\n" + traceback.format_exc() + "\n")
+            except OSError:
+                pass
             self.act.update(estado="error", texto=str(x))
             if os.path.exists(actualizar.PENDIENTE):
                 os._exit(1)  # quedó a medias: el lanzador restaura el respaldo

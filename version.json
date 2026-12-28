@@ -1,18 +1,19 @@
 {
- "version": "1.6.0",
+ "version": "1.6.1",
  "notas": [
-  "Laboratorio: prueba de scalping de 5 minutos, con y sin filtro de lateral. Solo mide, no opera"
+  "Laboratorio: prueba de scalping de 5 minutos, con y sin filtro de lateral. Solo mide, no opera",
+  "Si Windows retiene un archivo al actualizar, el bot insiste y anota la causa"
  ],
  "archivos": {
   "LEEME.txt": "85487863f610185bd3c3b3e4a268c60f805193679c9265f99e5c1d08e6e50c11",
   "actualizar.py": "2b784daf003c180c9e87bc2fcf7eb946d66c6e1249c26aa1f0ffbaa38ed5d660",
-  "bot.py": "f2310f719ca424f9ac94a39f212f3ddc71780f3f5686819323a66398159ac693",
+  "bot.py": "0888193ab87599b3dce5e26bf0563c05d0a9e0d93992a59270797187fa1a30a6",
   "datos.py": "acf813bcf0ebe1cdd38b07490277abbeb4d13efb7f3c483fc3a4b78667e2e3c9",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
   "opciones.py": "91d90c9bc6586a294309318885fb5ae026279e30126c7962cdd3e0993e258727",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "scalping.py": "7cb4a4dadb33b44ce36b19b931a01d8dda66f0565191717eee86add8ecb04485",
-  "simulador.py": "19c53f6bf824c448bd0211c2a14414d0f29f6a73f265f251b9fe27cd3808640e",
+  "simulador.py": "8b176859251ed3a93cfaa45e0faa7cd6dce44792110a89de3591940edbabf601",
   "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
   "web/index.html": "79e55f346616b0acae5c19047ad2b14a713b7dfa8f6574a34b40c3432758cec7"
