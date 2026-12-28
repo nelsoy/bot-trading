@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import actualizar
+from opciones import Opciones
 from simulador import Simulador
 from telefono import Telefono
 
@@ -49,11 +50,18 @@ class Panel(BaseHTTPRequestHandler):
                 pass  # sin las fuentes, el panel usa las de Windows
             return self._enviar(200, pagina.encode(), "text/html; charset=utf-8")
         if self.path == "/api/estado" and self._permitido():
-            return self._enviar(200, {**SIM.estado(), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
+            return self._enviar(200, {**SIM.estado(), "op": OPC.estado(), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
         if self.path.startswith("/api/grafico?") and self._permitido():
             q = parse_qs(urlsplit(self.path).query)
             try:
                 return self._enviar(200, SIM.grafico(q.get("par", [""])[0], q.get("marco", [""])[0]))
+            except Exception as x:
+                return self._enviar(503, {"error": str(x)})
+        if self.path.startswith(("/api/opciones/grafico?", "/api/opciones/contratos?")) and self._permitido():
+            u = urlsplit(self.path)
+            sim = parse_qs(u.query).get("sim", [""])[0]
+            try:
+                return self._enviar(200, OPC.grafico(sim) if u.path.endswith("grafico") else OPC.contratos(sim))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
         if self.path == "/" and self._remoto():
@@ -72,6 +80,10 @@ class Panel(BaseHTTPRequestHandler):
                 if self._remoto():
                     raise ValueError("eso solo se cambia desde la PC")
                 TEL.conectar() if d["accion"] == "tel_conectar" else TEL.quitar()
+            elif str(d.get("accion")).startswith("op_"):
+                if self._remoto() and d["accion"] in ("op_claves", "op_desconectar"):
+                    raise ValueError("eso solo se cambia desde la PC")
+                OPC.accion(d["accion"], d)
             else:
                 SIM.accion(d.get("accion"), d)
             self._enviar(200, {"ok": True})
@@ -94,10 +106,13 @@ if __name__ == "__main__":
         sys.exit(0)
     SIM = Simulador(os.path.join(AQUI, "datos_bot"))
     TEL = Telefono(os.path.join(AQUI, "datos_bot"), PUERTO)
+    OPC = Opciones(os.path.join(AQUI, "datos_bot"))
     threading.Thread(target=SIM.ciclo, daemon=True).start()
+    threading.Thread(target=OPC.ciclo, daemon=True).start()
     threading.Thread(target=SIM.vigilar_version, daemon=True).start()
     print("Bot de trading SIMULADO en marcha:", url)
     print("Deja esta ventana abierta. Para apagarlo, ciérrala.")
+    OPC.estado()
     SIM.estado()  # si la versión nueva está rota, falla aquí y el lanzador vuelve a la anterior
     with open(os.path.join(AQUI, "web", "index.html"), encoding="utf-8") as f:
         if "__CLAVE__" not in f.read():

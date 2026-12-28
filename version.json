@@ -1,19 +1,20 @@
 {
- "version": "1.3.0",
+ "version": "1.4.0",
  "notas": [
-  "Abre el panel en tu teléfono con Tailscale: sección Teléfono, con código QR",
-  "Panel adaptado a pantallas pequeñas"
+  "Opciones S&P 500 simuladas: calls y puts con precios de Alpaca, en una cuenta aparte de 5,000 dólares",
+  "Conecta tus claves de Paper Trading en la sección nueva"
  ],
  "archivos": {
-  "LEEME.txt": "680f0b9f3377b1818bde50ef549a5e9336fc7242938d2f65e7460bb031eb118c",
+  "LEEME.txt": "85487863f610185bd3c3b3e4a268c60f805193679c9265f99e5c1d08e6e50c11",
   "actualizar.py": "684c3d4d85d1599cc85f84dbf276961972428d0617b1dc04e6745cbf64022c3f",
-  "bot.py": "848d89dde897687c5311de609ad825e99423cfcaa8aea817fd5fca36abda6c2d",
+  "bot.py": "93403ee95755544bf96c45763c87c989e49165c32d64f497bb46fde3f0f827f3",
   "datos.py": "d6f8c43ad397cf6840284e1aabbd1bd97c7d37cbb44204488f54bbbb75aff806",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
+  "opciones.py": "91d90c9bc6586a294309318885fb5ae026279e30126c7962cdd3e0993e258727",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "simulador.py": "ff922d74319153c775bd9583ea402625200dcbe5e69334f1f63be8cda1ee508a",
   "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
-  "web/index.html": "fc0a6d1b4ee7d39f0ad6b54e0bc7e0d41179b8cbc11b82e56e36e5e0bc431bd2"
+  "web/index.html": "77fb1a0aa6170d8db8fe9b43ff332085834b810f6b7e4453105268d447a60a3f"
  }
 }

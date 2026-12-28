@@ -31,3 +31,12 @@ EN EL TELÉFONO
 2. En el panel de la PC, abre "Teléfono" y pulsa "Conectar teléfono".
 3. Escanea el código QR.
 Solo entra tu cuenta de Tailscale. La PC debe seguir encendida.
+
+OPCIONES S&P 500
+Compra calls y puts con dinero ficticio, en una cuenta aparte de la de cripto.
+1. Crea una cuenta gratis en alpaca.markets y genera las claves de Paper Trading.
+2. En el panel, abre "Opciones S&P 500", pega las dos claves y pulsa "Conectar".
+3. Pulsa "Activar opciones".
+Las claves quedan solo en esta PC, en datos_bot\alpaca.json, y sirven para leer precios.
+No compartas esa carpeta ni la subas a internet.
+Los precios gratis son aproximados. La estrategia no está probada: por eso es simulada.
