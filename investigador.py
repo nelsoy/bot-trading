@@ -17,6 +17,9 @@ ESPACIO = {
     "bandas": {"n": [20, 35, 50, 100], "k": [1, 1.5, 2, 2.5]},
     "rebote": {"n": [2, 3, 5, 14], "bajo": [5, 10, 20, 30], "sale": [5, 10, 20], "media": [100, 200]},
     "apreton": {"n": [15, 20, 30, 50], "kc": [1, 1.5, 2], "sale": [10, 20, 30]},
+    "hueco": {"k": [0.8, 1.2, 1.6, 2], "meta": [1.5, 2, 3], "media": [0, 50, 200]},
+    "triangulo": {"n": [15, 24, 36, 60], "sale": [10, 20, 30]},
+    "macd": {"r": [8, 12, 19], "l": [21, 26, 39], "media": [50, 100, 200]},
     "bloque": {"k": [1.5, 2, 3, 4], "meta": [1.5, 2, 3], "media": [0, 50, 200]},
 }
 COMUN = {"vol": [0, 15, 25, 40], "reg": [0, 1]}
@@ -26,7 +29,8 @@ ACTUAL = {"Cripto": {"fam": "ruptura", "marco": "6h", "ent": 48, "sal": 24, "med
 SEMILLAS = [{"fam": "ruptura", "ent": 20, "sal": 10, "media": 0, "k": 2}, {"fam": "ruptura", "ent": 55, "sal": 20, "media": 0, "k": 2},
             {"fam": "cruce", "r": 50, "x": 4}, {"fam": "cruce", "r": 20, "x": 4}, {"fam": "supertrend", "n": 10, "k": 3}, {"fam": "impulso", "n": 250},
             {"fam": "impulso", "n": 90}, {"fam": "bandas", "n": 20, "k": 2}, {"fam": "rebote", "n": 2, "bajo": 10, "sale": 5, "media": 200},
-            {"fam": "apreton", "n": 20, "kc": 1.5, "sale": 20}, {"fam": "bloque", "k": 2, "meta": 2, "media": 0}]
+            {"fam": "apreton", "n": 20, "kc": 1.5, "sale": 20}, {"fam": "bloque", "k": 2, "meta": 2, "media": 0},
+            {"fam": "hueco", "k": 1.2, "meta": 2, "media": 0}, {"fam": "triangulo", "n": 24, "sale": 20}, {"fam": "macd", "r": 12, "l": 26, "media": 200}]
 GUIA = {"Cripto": "BTC-USD", "Bolsa": "SPY"}
 
 
@@ -40,6 +44,8 @@ def nombre(p):
          "impulso": lambda: f"Impulso de {p['n']} velas", "bandas": lambda: f"Bandas {p['n']}/{p['k']}",
          "rebote": lambda: f"Rebote RSI {p['n']} bajo {p['bajo']}, sale en media {p['sale']}, filtro {p['media']}",
          "apreton": lambda: f"Apretón de Bollinger {p['n']}/{p['kc']}, sale en media {p['sale']}",
+         "hueco": lambda: f"Fair Value Gap de {p['k']} ATR, meta {p['meta']} veces" + (f", media {p['media']}" if p["media"] else ""),
+         "triangulo": lambda: f"Triángulo de {p['n']} velas, sale en media {p['sale']}", "macd": lambda: f"MACD {p['r']}/{p['l']} sobre media {p['media']}",
          "bloque": lambda: f"Order block de {p['k']} ATR, meta {p['meta']} veces" + (f", media {p['media']}" if p["media"] else "")}[p["fam"]]()
     return t + (", velas de 6 h" if p["marco"] == "6h" else ", velas de 1 día") + (f", riesgo {p['vol']} %" if p["vol"] else "") + (", solo con mercado al alza" if p["reg"] else "")
 
@@ -76,8 +82,37 @@ def apreton(v, n, kc, sale):
     return torneo.estados(len(c), lambda i: i >= n + 10 and not ap[i] and any(ap[i - 5:i]) and c[i] > max(c[i - 10:i]), lambda i: x[i] is None or c[i] < x[i])
 
 
-def bloque(v, k, meta, media):
-    """Zona de la última vela roja antes de un impulso fuerte. Compra si el precio vuelve a ella y rebota."""
+def triangulo(v, n, sale):
+    """Máximos que bajan y mínimos que suben en tres tramos; compra si cierra sobre el último tramo."""
+    c, t = [b[4] for b in v], n // 3
+    x = torneo.sma(c, sale)
+
+    def entra(i):
+        if i < n + 1:
+            return False
+        h = [max(b[2] for b in v[i - n + q * t:i - n + (q + 1) * t]) for q in range(3)]
+        l = [min(b[3] for b in v[i - n + q * t:i - n + (q + 1) * t]) for q in range(3)]
+        return h[0] > h[1] > h[2] and l[0] < l[1] < l[2] and c[i] > h[2]
+    return torneo.estados(len(c), entra, lambda i: x[i] is None or c[i] < x[i])
+
+
+def _bloque(v, i, k, a):
+    """Última vela roja antes de un impulso fuerte."""
+    cl = v[i][4]
+    if cl > max(q[2] for q in v[i - 10:i]):
+        j = next((j for j in range(i - 1, i - 6, -1) if v[j][4] < v[j][1]), None)
+        if j is not None and cl - v[j][3] >= k * a[i]:
+            return v[j][3], v[j][1]
+
+
+def _hueco(v, i, k, a):
+    """Fair Value Gap: una vela fuerte deja un hueco entre la anterior y la siguiente."""
+    if v[i][3] > v[i - 2][2] and v[i - 1][4] - v[i - 1][1] >= k * a[i]:
+        return v[i - 2][2], v[i][3]
+
+
+def zonas(v, k, meta, media, busca):
+    """Marca una zona y compra si el precio vuelve a ella y rebota."""
     c, a = [b[4] for b in v], motor.atr(v)
     l = torneo.sma(c, media) if media else None
     w, zona, pos = [], None, None
@@ -89,10 +124,8 @@ def bloque(v, k, meta, media):
             zona = None  # la zona se rompió
         elif zona and b <= zona[1] and cl > o and cl > zona[1] and (not l or l[i] is not None and cl > l[i]):
             pos, zona = (i, zona[0], cl + meta * (cl - zona[0])), None
-        if not pos and i >= 20 and cl > max(q[2] for q in v[i - 10:i]):
-            j = next((j for j in range(i - 1, i - 6, -1) if v[j][4] < v[j][1]), None)
-            if j is not None and cl - v[j][3] >= k * a[i]:
-                zona = (v[j][3], v[j][1])
+        if not pos and i >= 20:
+            zona = busca(v, i, k, a) or zona
         w.append(1.0 if pos else 0.0)
     return w
 
@@ -110,7 +143,14 @@ def pesos(p, v, anual, alza):
     elif f == "apreton":
         w = apreton(v, p["n"], p["kc"], p["sale"])
     elif f == "bloque":
-        w = bloque(v, p["k"], p["meta"], p["media"])
+        w = zonas(v, p["k"], p["meta"], p["media"], _bloque)
+    elif f == "hueco":
+        w = zonas(v, p["k"], p["meta"], p["media"], _hueco)
+    elif f == "triangulo":
+        w = triangulo(v, p["n"], p["sale"])
+    elif f == "macd":
+        d = [x - y for x, y in zip(torneo.ema(c, p["r"]), torneo.ema(c, p["l"]))]
+        w = [1.0 if i >= p["media"] and x > y and c[i] > m else 0.0 for i, (x, y, m) in enumerate(zip(d, torneo.ema(d, 9), torneo.ema(c, p["media"])))]
     elif f == "impulso":
         w = [1.0 if i >= p["n"] and c[i] > c[i - p["n"]] else 0.0 for i in range(len(c))]
     elif f == "bandas":

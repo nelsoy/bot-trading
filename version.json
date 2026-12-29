@@ -1,7 +1,7 @@
 {
- "version": "1.15.0",
+ "version": "1.16.0",
  "notas": [
-  "Pruebas, Bolsa: rango de apertura de las 9:30 con velas de un minuto"
+  "Pruebas: busca también con Fair Value Gap, triángulos y MACD con media de 200"
  ],
  "archivos": {
   "LEEME.txt": "f77187bf63fcdb40ed598ac5a1359c116b401766a0e57522b84ec59685672379",
@@ -12,7 +12,7 @@
   "avisos.py": "8a06223da2e8a86d182b44e1c6b731fb230861d30a7a0347dc65a8404f45c139",
   "bot.py": "3720ca12ced41aaa69a0a110e362380e2402becc08991e73a1b96efcdb3042f9",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
-  "investigador.py": "aa9ea423e1259956528ce0227ab73c656180e157872fd8be47b36226056ac438",
+  "investigador.py": "b3ec1b7bed7ef26c74c01ee86d08a4bba2f3ad5319637b5ce62dafc922a46b14",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
   "noticias.py": "ca67fd22e4700e2c27ad2d9e29b19ee3fb11cb049fc60da48dc110b63dfe8103",
   "opciones.py": "d39dc84aded74749ddee1bc23ca9e4abe86f13d58e3cfafd4bb6fe5080621deb",
