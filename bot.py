@@ -175,6 +175,7 @@ if __name__ == "__main__":
     INV = insistir(lambda: Investigador(os.path.join(AQUI, "datos_bot"), SIM))
     threading.Thread(target=SIM.ciclo, daemon=True).start()
     threading.Thread(target=INV.ciclo, daemon=True).start()
+    INV.api = lambda: OPC.api
     NOT = insistir(lambda: Noticias(os.path.join(AQUI, "datos_bot"), OPC, ACC))
     threading.Thread(target=NOT.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()

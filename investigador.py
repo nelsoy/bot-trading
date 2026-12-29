@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, datos, motor, torneo
+import agresivo, apertura, datos, motor, torneo
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -205,6 +205,7 @@ class Investigador:
     def __init__(self, carpeta, sim):
         self.carpeta, self.sim, self.archivo = carpeta, sim, os.path.join(carpeta, "pruebas.json")
         self.lock, self.m, self.error, self.estado_txt, self.cargado = threading.RLock(), {}, None, "Preparando", 0
+        self.aper, self.api = {}, lambda: None
         self.z, self.base, self.despertar = random.Random(), {}, threading.Event()
         self.e = {"buscando": True, "mercados": {}}
         try:
@@ -417,8 +418,26 @@ class Investigador:
             self.despertar.wait(30)
             self.despertar.clear()
 
+    def _apertura(self):
+        try:
+            r = apertura.correr(self.api(), lambda x: self.aper.update(avance=min(1, x)))
+            with self.lock:
+                self.e["apertura"] = r
+            self.guardar()
+            self.aper = {}
+        except Exception as x:
+            traceback.print_exc()
+            self.aper = {"error": str(x)}
+
     # ---- panel ----
     def accion(self, a):
+        if a == "pr_apertura":
+            if not self.api():
+                raise ValueError("primero conecta Alpaca en Opciones")
+            if "avance" not in self.aper:
+                self.aper = {"avance": 0}
+                threading.Thread(target=self._apertura, daemon=True).start()
+            return
         with self.lock:
             if a == "pr_buscar":
                 self.e["buscando"] = True
@@ -447,6 +466,7 @@ class Investigador:
             P = M["pruebas"].values()
             sel = sorted((x for x in P if x["compras"] >= 40), key=lambda x: -x["nota"]) if orden != "recientes" else sorted(P, key=lambda x: -x["t"])
             fin = M["finalistas"]
+            out["apertura"] = {**self.aper, "r": self.e.get("apertura")} if k == "Bolsa" else None
             out["agresivas"] = self.e.get("agresivas") if k == "Bolsa" else None
             out.update(k=k, ronda=M["ronda"], total=M["ronda"] * RONDA + M["en_ronda"], cortes=[c * 86400 for c in M["cortes"]], examenes=M["examenes"],
                        estables=sum(x["buenos"] >= 3 and x["nota"] > 0 and x["compras"] >= 40 for x in P), aprobadas=sum(f["etapa"] == "aprobada" for f in fin),

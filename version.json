@@ -1,18 +1,18 @@
 {
- "version": "1.14.0",
+ "version": "1.15.0",
  "notas": [
-  "Gráfico: botón Repasar, para practicar vela por vela con precios pasados",
-  "Pruebas: busca también con el apretón de Bollinger y los order blocks"
+  "Pruebas, Bolsa: rango de apertura de las 9:30 con velas de un minuto"
  ],
  "archivos": {
   "LEEME.txt": "f77187bf63fcdb40ed598ac5a1359c116b401766a0e57522b84ec59685672379",
   "acciones.py": "913a4d10f318e224e50b81a64cde069d4a0c0e939f301e05d5ac9f43d854e36b",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "629d467c524baa7b7cb1017956c8556c66b70800abe3ccc6af020675dcbe2cb7",
+  "apertura.py": "492feeb5f636eed46bb2ea6412e4fcf1c1ae81627d0be3a5bc4a55eb9afa86bb",
   "avisos.py": "8a06223da2e8a86d182b44e1c6b731fb230861d30a7a0347dc65a8404f45c139",
-  "bot.py": "e4f1e10a4f59ee8052f3dcb5e2bad6218389c0e3ce60c012dcbd49eacd74b931",
+  "bot.py": "3720ca12ced41aaa69a0a110e362380e2402becc08991e73a1b96efcdb3042f9",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
-  "investigador.py": "6b66df653fb215655944d82ecb506520ac93f4d4e0ba5953b2d85687b03d1b45",
+  "investigador.py": "aa9ea423e1259956528ce0227ab73c656180e157872fd8be47b36226056ac438",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
   "noticias.py": "ca67fd22e4700e2c27ad2d9e29b19ee3fb11cb049fc60da48dc110b63dfe8103",
   "opciones.py": "d39dc84aded74749ddee1bc23ca9e4abe86f13d58e3cfafd4bb6fe5080621deb",
@@ -24,6 +24,6 @@
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "14cac4826b51d4205416ecfe9aef879a80d7735294a68b90bb8f6a5b4c93e74d"
+  "web/index.html": "95abe06d6afeefd43b1683681e6f1e70aa2dbed3514f46d503efe57d87ecebfd"
  }
 }
