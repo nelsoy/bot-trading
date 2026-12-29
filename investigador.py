@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import datos, torneo
+import agresivo, datos, torneo
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -228,6 +228,12 @@ class Investigador:
                     self._seguir(k, f)
         self.cargado = time.time()
         self.guardar()
+        g = self.e.get("agresivas")
+        if "Bolsa" in m and (not g or time.time() - g["t"] > SEMANA):
+            self.estado_txt = "Midiendo las reglas agresivas"
+            h = self.sim.bolsa(torneo.BOLSA + agresivo.LISTA, 3900)
+            self.e["agresivas"] = {"t": time.time(), "filas": agresivo.medir({s: h[s] for s in torneo.BOLSA}, {s: h[s] for s in agresivo.LISTA})}
+            self.guardar()
 
     def _tramo(self, k, r, i, j=None):
         a, c = self.m[k], self.e["mercados"][k]["cortes"]
@@ -402,6 +408,7 @@ class Investigador:
             P = M["pruebas"].values()
             sel = sorted((x for x in P if x["compras"] >= 40), key=lambda x: -x["nota"]) if orden != "recientes" else sorted(P, key=lambda x: -x["t"])
             fin = M["finalistas"]
+            out["agresivas"] = self.e.get("agresivas") if k == "Bolsa" else None
             out.update(k=k, ronda=M["ronda"], total=M["ronda"] * RONDA + M["en_ronda"], cortes=[c * 86400 for c in M["cortes"]], examenes=M["examenes"],
                        estables=sum(x["buenos"] >= 3 and x["nota"] > 0 and x["compras"] >= 40 for x in P), aprobadas=sum(f["etapa"] == "aprobada" for f in fin),
                        finalistas=[self._fila(f) for f in fin], pruebas=[self._fila(x) for x in sel[:40]], historia=M["historia"][:6])

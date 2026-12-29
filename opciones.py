@@ -2,9 +2,11 @@
 import csv, json, math, os, re, threading, time, traceback, urllib.error, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 
+import agresivo
+
 DATOS = os.environ.get("BOT_ALPACA", "https://data.alpaca.markets")
 RELOJ = os.environ.get("BOT_ALPACA", "https://paper-api.alpaca.markets")
-POR_DEFECTO = {"simbolos": ["SPY", "AAPL", "MSFT", "NVDA"], "capital": 5000.0, "prima_pct": 20.0, "max_abiertas": 3.0, "stop_pct": 50.0,
+POR_DEFECTO = {"perfil": "prudente", "simbolos": ["SPY", "AAPL", "MSFT", "NVDA"], "capital": 5000.0, "prima_pct": 20.0, "max_abiertas": 3.0, "stop_pct": 50.0,
                "meta_pct": 100.0, "salir_dias": 21.0, "comision": 0.65, "caida_max_pct": 25.0}
 RANGOS = {"capital": (500, 1e6), "prima_pct": (2, 50), "max_abiertas": (1, 8), "stop_pct": (10, 90), "meta_pct": (10, 500),
           "salir_dias": (1, 28), "comision": (0, 5), "caida_max_pct": (5, 60)}
@@ -51,7 +53,7 @@ class Alpaca:
         q = {"symbols": ",".join(simbolos), "timeframe": "1Day", "start": (fin - timedelta(days=dias)).strftime("%Y-%m-%d"),
              "end": fin.strftime("%Y-%m-%dT%H:%M:%SZ"), "adjustment": ajuste, "feed": "sip", "limit": 10000}
         out, pag = {s: [] for s in simbolos}, None
-        for _ in range(10):
+        for _ in range(40):
             d = self.pedir(DATOS, "/v2/stocks/bars", **q, **({"page_token": pag} if pag else {}))
             for s, vs in (d.get("bars") or {}).items():
                 for v in vs:
@@ -117,23 +119,23 @@ def cotiza(s):
     return float(q.get("bp") or 0), float(q.get("ap") or 0), str(q.get("t") or "")[:10]
 
 
-def niveles(v):
-    """Con velas cerradas: media de 50, máximo y mínimo de los 20 días anteriores a cada vela, y señal de la última."""
+def niveles(v, k=20, q=50):
+    """Con velas cerradas: media de q, máximo y mínimo de los k días anteriores a cada vela, y señal de la última."""
     c, n = [x[4] for x in v], len(v)
-    m = [sum(c[i - 49:i + 1]) / 50 if i >= 49 else None for i in range(n)]
-    alto = [max(x[2] for x in v[i - 20:i]) if i >= 20 else None for i in range(n)]
-    bajo = [min(x[3] for x in v[i - 20:i]) if i >= 20 else None for i in range(n)]
+    m = [sum(c[i - q + 1:i + 1]) / q if i >= q - 1 else None for i in range(n)]
+    alto = [max(x[2] for x in v[i - k:i]) if i >= k else None for i in range(n)]
+    bajo = [min(x[3] for x in v[i - k:i]) if i >= k else None for i in range(n)]
     s = None
     if n >= 60:
         s = "call" if c[-1] > alto[-1] and c[-1] > m[-1] else "put" if c[-1] < bajo[-1] and c[-1] < m[-1] else None
     return m, alto, bajo, s
 
 
-def giro(v, tipo):
-    """La acción cerró en contra: bajo el mínimo (call) o sobre el máximo (put) de los 10 días anteriores."""
-    if len(v) < 11:
+def giro(v, tipo, n=10):
+    """La acción cerró en contra: bajo el mínimo (call) o sobre el máximo (put) de los n días anteriores."""
+    if len(v) < n + 1:
         return False
-    return v[-1][4] < min(x[3] for x in v[-11:-1]) if tipo == "call" else v[-1][4] > max(x[2] for x in v[-11:-1])
+    return v[-1][4] < min(x[3] for x in v[-1 - n:-1]) if tipo == "call" else v[-1][4] > max(x[2] for x in v[-1 - n:-1])
 
 
 def validar(nuevo, base):
@@ -149,8 +151,12 @@ def validar(nuevo, base):
             if not 1 <= len(s) <= 8 or not all(re.fullmatch(r"[A-Z]{1,5}", x) for x in s):
                 raise ValueError("escribe de 1 a 8 símbolos separados por comas, por ejemplo SPY, AAPL")
             cfg[k] = s
+        elif k == "perfil" and v in agresivo.REGLA:
+            cfg[k] = v
         else:
             raise ValueError(f"valor no válido en {k}")
+    if cfg["perfil"] != base["perfil"]:  # al cambiar de regla entran sus propios límites
+        cfg.update(agresivo.AJUSTES["opciones"][cfg["perfil"]])
     return cfg
 
 
@@ -161,7 +167,7 @@ class Opciones:
         self.lock, self.vuelta = threading.RLock(), threading.Lock()
         self.api = self.reloj = self.error = self.ultimo_ok = None
         self.acciones_de, self.cot_dia = None, {}
-        self.velas, self.velas_de, self.cot, self.prop, self.avisos = {}, None, {}, {}, {}
+        self.velas, self.velas_de, self.cot, self.prop, self.avisos, self.intentos = {}, None, {}, {}, {}, {}
         try:
             with open(self.archivo, encoding="utf-8") as f:
                 self.e = json.load(f)
@@ -207,6 +213,32 @@ class Opciones:
     def _cerro_hoy(self):
         return not self.reloj["is_open"] and self._minuto() >= 16 * 60 + 20
 
+    def _regla(self):
+        return agresivo.REGLA[self.e["cfg"]["perfil"]]
+
+    def vigilados(self):
+        """Símbolos cuyos precios hacen falta: los del ajuste, los que hay comprados y la lista agresiva si alguna cuenta la usa."""
+        a = self.acciones_de
+        usa = self.e["cfg"]["perfil"] == "agresivo" or a and a.e["cfg"]["perfil"] == "agresivo"
+        return list(dict.fromkeys(self.e["cfg"]["simbolos"] + (agresivo.LISTA if usa else []) + [partes(c)["sim"] for c in self.e["posiciones"]]
+                                  + (list(a.e["posiciones"]) if a else [])))
+
+    def _fuertes(self):
+        """Señales agresivas de la última vela cerrada, de más a menos fuerte."""
+        out = []
+        for s in agresivo.LISTA:
+            v = self.cerradas(s)
+            t, f = agresivo.senal(v, agresivo.REGLA["agresivo"])
+            if t:
+                out.append((f, s, t, v[-1][5]))
+        return sorted(out, reverse=True)
+
+    def a_la_vista(self):
+        mias = [partes(c)["sim"] for c in self.e["posiciones"]]
+        if self.e["cfg"]["perfil"] == "agresivo" and self.reloj:
+            return list(dict.fromkeys(mias + [x[1] for x in self._fuertes()[:5]] + self.e["cfg"]["simbolos"]))[:8]
+        return list(dict.fromkeys(self.e["cfg"]["simbolos"] + mias))
+
     def cerradas(self, sim):
         hoy, fin = self._hoy(), self._cerro_hoy()
         return [v for v in self.velas.get(sim, []) if v[5] < hoy or v[5] == hoy and fin]
@@ -218,8 +250,8 @@ class Opciones:
 
     def elegir(self, sim, tipo, presupuesto):
         S, hoy, com = self.cot[sim], self._hoy(), self.e["cfg"]["comision"]
-        base = date.fromisoformat(hoy)
-        lista = self.api.cadena(sim, tipo, str(base + timedelta(days=32)), str(base + timedelta(days=60)), S * .85, S * 1.15)
+        base, ((d1, d2, dm), (x1, x2, xm)) = date.fromisoformat(hoy), (self._regla()["dias"], self._regla()["delta"])
+        lista = self.api.cadena(sim, tipo, str(base + timedelta(days=d1)), str(base + timedelta(days=d2)), S * .85, S * 1.15)
         mejor, caros = None, 0
         for c, s in lista.items():
             p, (bid, ask, tq) = partes(c), cotiza(s)
@@ -228,12 +260,12 @@ class Opciones:
             d = dias(p["vence"], hoy)
             delta = (s.get("greeks") or {}).get("delta")
             delta = float(delta) if delta else delta_estimada(S, p["strike"], d, (bid + ask) / 2, tipo)
-            if not 0.25 <= abs(delta) <= 0.70:
+            if not x1 <= abs(delta) <= x2:
                 continue
             if ask * 100 + com > presupuesto:
                 caros += 1
                 continue
-            nota = abs(abs(delta) - 0.5) + abs(d - 45) / 100
+            nota = abs(abs(delta) - xm) + abs(d - dm) / 100
             if mejor is None or nota < mejor["nota"]:
                 mejor = {**p, "contrato": c, "bid": bid, "ask": ask, "tq": tq, "delta": delta, "dias": d, "nota": nota,
                          "theta": (s.get("greeks") or {}).get("theta"), "nombre": self._nombre(c)}
@@ -286,8 +318,7 @@ class Opciones:
             if not api:
                 return
             with self.lock:
-                sims = list(dict.fromkeys(self.e["cfg"]["simbolos"] + [partes(c)["sim"] for c in self.e["posiciones"]]
-                                         + (list(self.acciones_de.e["posiciones"]) if self.acciones_de else [])))
+                sims = self.vigilados()
                 abiertas = list(self.e["posiciones"])
             self.reloj = api.reloj()
             for s, d in (api.acciones(sims) or {}).items():
@@ -349,7 +380,7 @@ class Opciones:
                 self._vender(k, bid, "stop")
             elif clara and r >= c["meta_pct"] / 100:
                 self._vender(k, bid, "meta")
-            elif clara and v and v[-1][5] >= p["dia"] and giro(v, x["tipo"]):
+            elif clara and v and v[-1][5] >= p["dia"] and giro(v, x["tipo"], self._regla()["giro"]):
                 self._vender(k, bid, "giro de la acción")
 
     def _freno(self):
@@ -364,6 +395,15 @@ class Opciones:
         if not e["activo"] or e["freno"] or not self.reloj["is_open"] or self._minuto() < 9 * 60 + 45:
             return []  # los primeros 15 minutos las opciones cotizan mal
         out = []
+        if e["cfg"]["perfil"] == "agresivo":
+            libres = int(e["cfg"]["max_abiertas"]) - len(e["posiciones"])
+            mias = {partes(k)["sim"] for k in e["posiciones"]}
+            for _, s, t, d in self._fuertes():  # cada intento cuesta una consulta: pocos por vuelta y sin repetir en 15 minutos
+                if len(out) < min(libres, 5) and s not in mias and s in self.cot and dias(self._hoy(), d) <= 5 and e["vistas"].get(s) != d \
+                        and time.time() - self.intentos.get(s, 0) > 900:
+                    self.intentos[s] = time.time()
+                    out.append((s, t, d))
+            return out
         for s in e["cfg"]["simbolos"]:
             v = self.cerradas(s)
             if not v or s not in self.cot or dias(self._hoy(), v[-1][5]) > 5 or any(partes(k)["sim"] == s for k in e["posiciones"]):
@@ -432,7 +472,7 @@ class Opciones:
             return self.despertar.set()
         if a == "op_comprar":
             sim, tipo = str(d.get("sim")), d.get("tipo")
-            if sim not in self.e["cfg"]["simbolos"] or tipo not in ("call", "put"):
+            if sim not in self.vigilados() or tipo not in ("call", "put"):
                 raise ValueError("contrato no válido")
             self._listo()
             if not self.reloj["is_open"]:
@@ -482,6 +522,10 @@ class Opciones:
                     malos = [s for s in faltan if not (hay.get(s) or {}).get("latestTrade")]
                     if malos:
                         raise ValueError("Alpaca no conoce " + ", ".join(malos))
+                if nuevo["perfil"] != e["cfg"]["perfil"]:
+                    self.evento("Opciones usa ahora la regla " + ("agresiva" if nuevo["perfil"] == "agresivo" else "prudente"))
+                    self.prop.clear()
+                    self.intentos.clear()
                 e["cfg"] = nuevo
                 self.evento("Ajustes de opciones guardados")
                 self.despertar.set()
@@ -512,7 +556,7 @@ class Opciones:
 
     def contratos(self, sim):
         self._listo()
-        if sim not in self.e["cfg"]["simbolos"] or sim not in self.cot:
+        if sim not in self.vigilados() or sim not in self.cot:
             raise ValueError("símbolo no válido")
         g = self.prop.get(sim)
         if not g or time.time() - g[0] > 25:
@@ -525,31 +569,32 @@ class Opciones:
             g = self.prop[sim] = (time.time(), r)
         return {"sim": sim, **g[1], "precio": self.cot[sim]}
 
-    def grafico(self, sim):
-        if not self.reloj or sim not in self.e["cfg"]["simbolos"]:
+    def grafico(self, sim, k=None, q=50):
+        k, q = (k, q) if k else (self._regla()["n"], self._regla()["m"])
+        if not self.reloj or sim not in self.vigilados():
             raise ValueError("esperando precios de Alpaca")
         v = self.cerradas(sim)
         if len(v) < 60:
             raise ValueError("todavía no hay suficientes precios de " + sim)
-        m, _, _, _ = niveles(v)
+        m, _, _, _ = niveles(v, k, q)
         S, x, n = self.cot.get(sim), v[-1][4], 250
         # el nivel que cuenta para el próximo cierre incluye la última vela cerrada
-        alto = [max(b[2] for b in v[max(0, i - 19):i + 1]) for i in range(len(v))]
-        bajo = [min(b[3] for b in v[max(0, i - 19):i + 1]) for i in range(len(v))]
+        alto = [max(b[2] for b in v[max(0, i - k + 1):i + 1]) for i in range(len(v))]
+        bajo = [min(b[3] for b in v[max(0, i - k + 1):i + 1]) for i in range(len(v))]
         actual = None
         if S and self.reloj["is_open"]:
             actual = [int(datetime.fromisoformat(self._hoy() + "T18:00:00+00:00").timestamp()), x, max(x, S), min(x, S), S]
         p = S or x
-        sube = lambda q: "cumplido" if p > q else f"falta {(q / p - 1) * 100:.1f} %"
-        baja = lambda q: "cumplido" if p < q else f"falta {(1 - q / p) * 100:.1f} %"
+        sube = lambda x: "cumplido" if p > x else f"falta {(x / p - 1) * 100:.1f} %"
+        baja = lambda x: "cumplido" if p < x else f"falta {(1 - x / p) * 100:.1f} %"
         with self.lock:
             marcas = [y for o in self.e["operaciones"] if partes(o["contrato"])["sim"] == sim
                       for y in ([o["entrada"], o["a_entrada"], "c"], [o["salida"], o["a_salida"], "v"])]
-            marcas += [[q["t"], q["accion"], "c"] for k, q in self.e["posiciones"].items() if partes(k)["sim"] == sim]
+            marcas += [[x["t"], x["accion"], "c"] for c, x in self.e["posiciones"].items() if partes(c)["sim"] == sim]
         return {"par": sim, "op": True, "velas": [b[:5] for b in v[-n:]], "actual": actual, "pos": None,
-                "lineas": [["Media de 50", m[-n:]], ["Nivel call", alto[-n:]], ["Nivel put", bajo[-n:]]],
-                "grupos": [["call", [f"Cerrar sobre {alto[-1]:,.2f}: {sube(alto[-1])}", f"Cerrar sobre la media de 50 ({m[-1]:,.2f}): {sube(m[-1])}"]],
-                           ["put", [f"Cerrar bajo {bajo[-1]:,.2f}: {baja(bajo[-1])}", f"Cerrar bajo la media de 50 ({m[-1]:,.2f}): {baja(m[-1])}"]]],
+                "lineas": [[f"Media de {q}", m[-n:]], ["Nivel call", alto[-n:]], ["Nivel put", bajo[-n:]]],
+                "grupos": [["call", [f"Cerrar sobre {alto[-1]:,.2f}: {sube(alto[-1])}", f"Cerrar sobre la media de {q} ({m[-1]:,.2f}): {sube(m[-1])}"]],
+                           ["put", [f"Cerrar bajo {bajo[-1]:,.2f}: {baja(bajo[-1])}", f"Cerrar bajo la media de {q} ({m[-1]:,.2f}): {baja(m[-1])}"]]],
                 "marcas": [y for y in marcas if y[0] >= v[-n:][0][0]]}
 
     def estado(self):
@@ -562,7 +607,7 @@ class Opciones:
             hoy = self._hoy() if self.reloj else str(date.today())
             pos = [{**p, **partes(k), "contrato": k, "nombre": self._nombre(k), "dias": dias(partes(k)["vence"], hoy), "vale": p["n"] * 100 * p["bid"],
                     "neto": p["n"] * (100 * p["bid"] - com) - p["costo"] - p["com"]} for k, p in e["posiciones"].items()]
-            return {"conectada": bool(self.api), "cfg": e["cfg"], "rangos": RANGOS, "descripcion": DESCRIPCION, "activo": e["activo"], "freno": e["freno"],
+            return {"conectada": bool(self.api), "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": agresivo.DESC_OPC if e["cfg"]["perfil"] == "agresivo" else DESCRIPCION, "activo": e["activo"], "freno": e["freno"],
                     "valor": val, "efectivo": e["efectivo"], "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in pos),
                     "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "posiciones": pos, "operaciones": ops[-50:][::-1],
                     "curva": e["curva"][::paso] + [[time.time(), val]], "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error,

@@ -51,3 +51,7 @@ No compra nada ni cambia la estrategia que usa el bot.
 
 GRÁFICOS
 Usan Lightweight Charts de TradingView (https://www.tradingview.com/), licencia Apache 2.0.
+
+REGLA PRUDENTE O AGRESIVA
+Opciones y Acciones tienen dos reglas. Se cambian en Ajustes, en Regla.
+La agresiva vigila 40 empresas y puede invertir toda la cuenta simulada.
