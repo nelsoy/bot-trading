@@ -229,10 +229,11 @@ class Investigador:
         self.cargado = time.time()
         self.guardar()
         g = self.e.get("agresivas")
-        if "Bolsa" in m and (not g or time.time() - g["t"] > SEMANA):
+        if "Bolsa" in m and (not g or "velas" not in g or time.time() - g["t"] > SEMANA):
             self.estado_txt = "Midiendo las reglas agresivas"
             h = self.sim.bolsa(torneo.BOLSA + agresivo.LISTA, 3900)
-            self.e["agresivas"] = {"t": time.time(), "filas": agresivo.medir({s: h[s] for s in torneo.BOLSA}, {s: h[s] for s in agresivo.LISTA})}
+            filas, velas = agresivo.medir({s: h[s] for s in torneo.BOLSA}, {s: h[s] for s in agresivo.LISTA})
+            self.e["agresivas"] = {"t": time.time(), "filas": filas, "velas": velas}
             self.guardar()
 
     def _tramo(self, k, r, i, j=None):

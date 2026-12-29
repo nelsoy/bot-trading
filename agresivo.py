@@ -3,7 +3,7 @@ import math
 from datetime import date
 from statistics import NormalDist
 
-import motor, opciones, torneo
+import motor, opciones, torneo, trader
 
 # 40 empresas grandes y muy negociadas. Se eligieron hoy: en años pasados eso infla los resultados.
 LISTA = ("AAPL MSFT NVDA AMZN GOOGL META AVGO TSLA AMD NFLX ORCL CRM ADBE QCOM MU INTC PLTR UBER JPM BAC GS V MA C WMT COST HD MCD NKE DIS "
@@ -11,15 +11,22 @@ LISTA = ("AAPL MSFT NVDA AMZN GOOGL META AVGO TSLA AMD NFLX ORCL CRM ADBE QCOM M
 MESES = 63  # sesiones: unos tres meses
 AJUSTES = {
     "opciones": {"prudente": {"prima_pct": 20.0, "max_abiertas": 3.0, "stop_pct": 50.0, "meta_pct": 100.0, "salir_dias": 21.0, "caida_max_pct": 25.0},
-                 "agresivo": {"prima_pct": 20.0, "max_abiertas": 5.0, "stop_pct": 50.0, "meta_pct": 150.0, "salir_dias": 10.0, "caida_max_pct": 50.0}},
+                 "agresivo": {"prima_pct": 20.0, "max_abiertas": 5.0, "stop_pct": 50.0, "meta_pct": 150.0, "salir_dias": 10.0, "caida_max_pct": 50.0},
+                 "trader": {"prima_pct": 20.0, "max_abiertas": 5.0, "stop_pct": 50.0, "meta_pct": 100.0, "salir_dias": 14.0, "caida_max_pct": 35.0}},
     "acciones": {"prudente": {"riesgo_pct": 1.0, "max_posicion_pct": 25.0, "max_abiertas": 4.0, "stop_atr": 3.0, "caida_max_pct": 15.0},
                  "agresivo": {"max_posicion_pct": 25.0, "max_abiertas": 4.0, "stop_atr": 3.0, "caida_max_pct": 30.0}}}
 # ruptura, media, giro, días de vencimiento (mínimo, máximo, ideal) y delta (mínima, máxima, ideal)
 REGLA = {"prudente": {"n": 20, "m": 50, "giro": 10, "dias": (32, 60, 45), "delta": (0.25, 0.70, 0.5)},
-         "agresivo": {"n": 10, "m": 20, "giro": 5, "dias": (18, 45, 30), "delta": (0.25, 0.60, 0.4)}}
+         "agresivo": {"n": 10, "m": 20, "giro": 5, "dias": (18, 45, 30), "delta": (0.25, 0.60, 0.4)},
+         "trader": {"n": 20, "m": 50, "giro": 7, "dias": (25, 50, 38), "delta": (0.35, 0.65, 0.5)}}
+NOMBRE = {"prudente": "prudente", "agresivo": "agresiva", "trader": "Trader"}
 DESC_OPC = ("Agresiva. Vigila 40 empresas grandes. Compra una call cuando el cierre supera su máximo de 10 días y su media de 20, y una put cuando "
             "pierde su mínimo de 10 días y su media de 20. Elige las señales más fuertes y contratos de unos 30 días, más baratos y con más riesgo. "
             "Puede tener toda la cuenta invertida. Vende al llegar al stop o a la meta, si la acción gira o cuando quedan 10 días.")
+DESC_TRA = ("Trader. Vigila 40 empresas grandes y mira la vela del último día. La vela decide el plan: una vela de fuerza busca una ruptura; un martillo, una envolvente "
+            "o una estrella buscan un rebote; la salida de una vela interior busca que siga la tendencia. Solo compra si se cumplen al menos 4 de 5 confirmaciones: "
+            "tendencia, nivel, volumen, RSI y mercado, según el plan. Con 5 usa el máximo por operación y con 4 usa la mitad, o un solo contrato si la mitad no alcanza. Cada plan tiene su propia meta. "
+            "Vende al llegar al stop o a la meta, si la acción gira o cuando quedan 14 días.")
 DESC_ACC = ("Agresiva. Cada semana ordena 40 empresas grandes por lo que subieron en tres meses y compra las más fuertes que estén sobre su media de 50, "
             "con toda la cuenta repartida entre ellas. Vende la que sale de los primeros puestos o toca el stop. Lo que compras a mano sigue la regla anterior: "
             "vende en el stop o bajo su mínimo de 10 días. No cuenta dividendos.")
@@ -85,16 +92,17 @@ def rotacion(series, plazas=4, k=3.0, costo=0.0005):
     return out
 
 
-def con_opciones(series, perfil, mitad=0.015, prima=1.1):
+def con_opciones(series, perfil, mitad=0.015, prima=1.1, spy=None):
     """Estimación: no hay precios viejos de opciones gratis, así que se calculan con Black-Scholes y la volatilidad de la acción más un 10 %, y 1.5 % de margen por lado."""
     r, c = REGLA[perfil], AJUSTES["opciones"][perfil]
     fechas = sorted({b[5] for v in series.values() for b in v})
     idx = {s: {b[5]: i for i, b in enumerate(v)} for s, v in series.items()}
-    efe, pos, out, val0, ops, pend = 1.0, {}, [], 1.0, 0, []
+    efe, pos, out, val0, ops, pend = 1.0, {}, [], 1.0, [], []
+    alza = {b[5]: trader.alcista(spy[max(0, i - 49):i + 1]) for i, b in enumerate(spy or [])}
     for d in fechas:
         hoy = date.fromisoformat(d).toordinal()
         val = efe + sum(p["q"] * p["v"] * (1 - mitad) for p in pos.values())
-        for f, s, t in sorted(pend, reverse=True):
+        for f, s, t, ev in sorted(pend, key=lambda x: (-x[0], x[1])):
             if len(pos) >= c["max_abiertas"] or s in pos or d not in idx[s]:
                 continue
             i = idx[s][d]
@@ -104,9 +112,9 @@ def con_opciones(series, perfil, mitad=0.015, prima=1.1):
             T = r["dias"][2] / 365
             z = NormalDist().inv_cdf(r["delta"][2]) * (1 if t == "call" else -1)
             K = S * math.exp((0.04 + iv * iv / 2) * T - z * iv * math.sqrt(T))
-            v, usd = opciones._bs(S, K, T, iv, t)[0], min(val * c["prima_pct"] / 100, efe)
+            v, usd = opciones._bs(S, K, T, iv, t)[0], min(val * c["prima_pct"] / 100 * ev.get("parte", 1), efe)
             if v > 0.05 and usd > 0:
-                pos[s] = {"q": usd / (v * (1 + mitad) + 0.0065), "e": v * (1 + mitad), "v": v, "K": K, "iv": iv, "vence": hoy + r["dias"][2], "t": t, "usd": usd}
+                pos[s] = {"q": usd / (v * (1 + mitad) + 0.0065), "e": v * (1 + mitad), "v": v, "K": K, "iv": iv, "vence": hoy + r["dias"][2], "t": t, "usd": usd, "vela": ev.get("vela"), "meta": ev.get("meta", c["meta_pct"]), "giro": ev.get("giro", r["giro"])}
                 efe -= usd
         pend = []
         for s, v in series.items():
@@ -118,14 +126,18 @@ def con_opciones(series, perfil, mitad=0.015, prima=1.1):
                 p, q = pos[s], pos[s]["vence"] - hoy
                 p["v"] = opciones._bs(v[i][4], p["K"], max(q, 0.5) / 365, p["iv"], p["t"])[0]
                 g = p["v"] * (1 - mitad) / p["e"] - 1
-                if q <= c["salir_dias"] or g <= -c["stop_pct"] / 100 or g >= c["meta_pct"] / 100 or opciones.giro(w, p["t"], r["giro"]):
+                if q <= c["salir_dias"] or g <= -c["stop_pct"] / 100 or g >= p["meta"] / 100 or opciones.giro(w, p["t"], p["giro"]):
                     efe += p["q"] * max(0, p["v"] * (1 - mitad) - 0.0065)
-                    ops += 1
+                    ops.append((d, p["vela"], p["q"] * max(0, p["v"] * (1 - mitad) - 0.0065) / p["usd"] - 1))
                     del pos[s]
+            elif perfil == "trader":
+                ev = trader.evaluar(w, alza.get(d))
+                if ev and ev["vale"]:
+                    pend.append((ev["fuerza"], s, ev["tipo"], ev))
             else:
                 t, f = senal(w, r)
                 if t:
-                    pend.append((f, s, t))
+                    pend.append((f, s, t, {}))
         val = efe + sum(p["q"] * p["v"] * (1 - mitad) for p in pos.values())
         out.append((d, val / val0 - 1 if val0 > 0 else 0))
         val0 = val
@@ -134,19 +146,25 @@ def con_opciones(series, perfil, mitad=0.015, prima=1.1):
 
 def medir(etf, lista):
     """Filas para el panel: 70 % antiguo y 30 % reciente."""
-    filas = []
+    filas, velas, spy = [], [], etf.get("SPY")
     for nom, ser in (("11 fondos de bolsa", etf), ("40 empresas de hoy (inflado)", lista)):
         ser = {s: v for s, v in ser.items() if len(v) > 300}
         base = {}
         for v in ser.values():
             for a, b in zip(v, v[1:]):
                 base.setdefault(b[5], []).append(b[4] / a[4] - 1)
+        tra, ops = con_opciones(ser, "trader", spy=spy)
         casos = [("Acciones, rotación agresiva", rotacion(ser)),
-                 ("Opciones agresivas (estimado)", con_opciones(ser, "agresivo")[0]), ("Opciones prudentes (estimado)", con_opciones(ser, "prudente")[0]),
+                 ("Opciones agresivas (estimado)", con_opciones(ser, "agresivo")[0]), ("Opciones Trader (estimado)", tra), ("Opciones prudentes (estimado)", con_opciones(ser, "prudente")[0]),
                  ("Comprar y mantener", [(d, sum(x) / len(x)) for d, x in sorted(base.items())])]
         for t, r in casos:
             r = r[70:]
             k = int(len(r) * 0.7)
             f = lambda q: {a: round(b, 2) for a, b in torneo.medir([x for _, x in q], 252).items()}
             filas.append({"grupo": nom, "nombre": t, "antes": f(r[:k]), "reciente": f(r[k:]), "desde": r[0][0], "corte": r[k][0], "hasta": r[-1][0]})
-    return filas
+    for k in sorted({o[1] for o in ops}):  # las de las 40 empresas
+        x = [o[2] for o in ops if o[1] == k]
+        m = sum(x) / len(x)
+        velas.append({"vela": k, "n": len(x), "aciertos": 100 * sum(q > 0 for q in x) / len(x), "media": 100 * m,
+                      "error": 100 * math.sqrt(sum((q - m) ** 2 for q in x)) / len(x)})
+    return filas, sorted(velas, key=lambda q: -q["media"])

@@ -180,7 +180,7 @@ class Simulador:
         e["pendientes"].pop(par, None)
         e["efectivo"] -= usd + com
         e["posiciones"][par] = {"cant": usd / precio, "precio": precio, "usd": usd, "com": com, "stop": stop,
-                                "t": time.time(), "ultimo": q["bid"], "estrategia": c["estrategia"], "marco": c["marco"]}
+                                "t": time.time(), "ultimo": q["bid"], "estrategia": c["estrategia"], "marco": c["marco"], "mano": mano}
         self.evento(f"Compró {usd:.2f} $ de {par} a {precio:,.2f}{' (a mano)' if mano else ''}")
 
     def paso(self, ahora=None):

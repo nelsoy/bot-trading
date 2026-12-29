@@ -1,26 +1,28 @@
 {
- "version": "1.11.0",
+ "version": "1.12.0",
  "notas": [
-  "Acciones y Opciones: regla agresiva, se elige en Ajustes",
-  "Pruebas, Bolsa: mide las reglas agresivas con años pasados"
+  "Página Avisos: cada compra y venta, cuánto invirtió y cuánto ganó o perdió",
+  "Opciones: regla Trader, que combina la vela del día con varias confirmaciones"
  ],
  "archivos": {
-  "LEEME.txt": "d9248e5ea7d9d9cff8edc0b47c0e3cef937b10010d3cea5a318595ff3f9e6c3c",
-  "acciones.py": "5b4c8c74e9f33eb6ae6b0ca4f4c0ea042e8e1bb0e68df2dcc2c26c06e40c807a",
+  "LEEME.txt": "092d2ef2a1f4e84b5fd69d559e8dcc62a4bf3a8b6390726d902aaf2b20b05ea5",
+  "acciones.py": "86a57e5cf83460a4f8ee188c928f8f70d16a50f5cd62a8af55c7dd01c51c94fe",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
-  "agresivo.py": "0b00e647efeb1691990bfd1dd449521057cc73a38fde36a272310f7a0d999183",
-  "bot.py": "0d5306ca5ecede30a3eec56fdda2ce1e7ee8f0a10fa6afd5b1b7224bd217a12f",
+  "agresivo.py": "629d467c524baa7b7cb1017956c8556c66b70800abe3ccc6af020675dcbe2cb7",
+  "avisos.py": "a3dda6e31699f9e93cf6d250ddb1e7d62aa95b6beacd209eab0956adec90ab80",
+  "bot.py": "9e21012944309eafe9bc56a8001bfabfbc82350445cee702f42e5dedc67c7b37",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
-  "investigador.py": "5358ef58722912d1803eb5b82298ae87ec1f705db26be8d39a34ece15ffc6bbe",
+  "investigador.py": "c283ba22e30b0f7b988a072048ef07c628c42c3e652432afe816bb22d1f6a569",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
-  "opciones.py": "af4fa62cc04d6463c76f62c7de38a28009d036cb4d39d0f39d66cb2c820bf2dc",
+  "opciones.py": "57d36e54f7e2ca0e2c1cf67ad4fab6cc4bc3c2380a0794340c749d5ec448aad5",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "scalping.py": "7cb4a4dadb33b44ce36b19b931a01d8dda66f0565191717eee86add8ecb04485",
-  "simulador.py": "fabd5e52c09746336742a4053e8409b90f893737a9a9f3f83d1aa009f6481a14",
+  "simulador.py": "22784e115ac9828eab6a9890632fabd7539c3a6d118b54d362781cec2e18c6a6",
   "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
   "torneo.py": "b886899a61b496f6da30107f670575dc59187c37c080b1583b429e106edb96c9",
+  "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "d2ca4d9d514542ffb0a9b5e4aac2b488acf42ed709597680d2ebfd0d94a81804"
+  "web/index.html": "08cc8811ba59a0b91c8c804b2d93726f1208629c45b80bc0b79ecebc158d1b9d"
  }
 }

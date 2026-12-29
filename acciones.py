@@ -203,7 +203,7 @@ class Acciones:
             elif a == "ac_config":
                 nuevo = dict(e["cfg"])
                 perfil = d.get("cfg", {}).get("perfil", nuevo["perfil"])
-                if perfil not in agresivo.REGLA:
+                if perfil not in agresivo.AJUSTES["acciones"]:
                     raise ValueError("regla no válida")
                 for k, v in d.get("cfg", {}).items():
                     if k == "perfil":

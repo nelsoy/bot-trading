@@ -2,7 +2,7 @@
 import csv, json, math, os, re, threading, time, traceback, urllib.error, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-import agresivo
+import agresivo, trader
 
 DATOS = os.environ.get("BOT_ALPACA", "https://data.alpaca.markets")
 RELOJ = os.environ.get("BOT_ALPACA", "https://paper-api.alpaca.markets")
@@ -59,7 +59,7 @@ class Alpaca:
                 for v in vs:
                     f = v["t"][:10]
                     t = int(datetime.fromisoformat(f + "T18:00:00+00:00").timestamp())
-                    out.setdefault(s, []).append([t, v["o"], v["h"], v["l"], v["c"], f])
+                    out.setdefault(s, []).append([t, v["o"], v["h"], v["l"], v["c"], f, v.get("v") or 0])
             pag = d.get("next_page_token")
             if not pag:
                 break
@@ -167,7 +167,7 @@ class Opciones:
         self.lock, self.vuelta = threading.RLock(), threading.Lock()
         self.api = self.reloj = self.error = self.ultimo_ok = None
         self.acciones_de, self.cot_dia = None, {}
-        self.velas, self.velas_de, self.cot, self.prop, self.avisos, self.intentos = {}, None, {}, {}, {}, {}
+        self.velas, self.velas_de, self.cot, self.prop, self.avisos, self.intentos, self.plan = {}, None, {}, {}, {}, {}, {}
         try:
             with open(self.archivo, encoding="utf-8") as f:
                 self.e = json.load(f)
@@ -219,23 +219,29 @@ class Opciones:
     def vigilados(self):
         """Símbolos cuyos precios hacen falta: los del ajuste, los que hay comprados y la lista agresiva si alguna cuenta la usa."""
         a = self.acciones_de
-        usa = self.e["cfg"]["perfil"] == "agresivo" or a and a.e["cfg"]["perfil"] == "agresivo"
-        return list(dict.fromkeys(self.e["cfg"]["simbolos"] + (agresivo.LISTA if usa else []) + [partes(c)["sim"] for c in self.e["posiciones"]]
+        usa = self.e["cfg"]["perfil"] != "prudente" or a and a.e["cfg"]["perfil"] == "agresivo"
+        return list(dict.fromkeys(self.e["cfg"]["simbolos"] + (["SPY"] + agresivo.LISTA if usa else []) + [partes(c)["sim"] for c in self.e["posiciones"]]
                                   + (list(a.e["posiciones"]) if a else [])))
 
     def _fuertes(self):
-        """Señales agresivas de la última vela cerrada, de más a menos fuerte."""
-        out = []
+        """(fuerza, símbolo, call/put, día, plan) de la última vela cerrada, de más a menos fuerte."""
+        out, tra = [], self.e["cfg"]["perfil"] == "trader"
+        mer = trader.alcista(self.cerradas("SPY")) if tra else None
         for s in agresivo.LISTA:
             v = self.cerradas(s)
+            if tra:
+                ev = trader.evaluar(v, mer)
+                if ev and ev["vale"]:
+                    out.append((ev["fuerza"], s, ev["tipo"], v[-1][5], ev))
+                continue
             t, f = agresivo.senal(v, agresivo.REGLA["agresivo"])
             if t:
-                out.append((f, s, t, v[-1][5]))
-        return sorted(out, reverse=True)
+                out.append((f, s, t, v[-1][5], None))
+        return sorted(out, key=lambda x: (-x[0], x[1]))
 
     def a_la_vista(self):
         mias = [partes(c)["sim"] for c in self.e["posiciones"]]
-        if self.e["cfg"]["perfil"] == "agresivo" and self.reloj:
+        if self.e["cfg"]["perfil"] != "prudente" and self.reloj:
             return list(dict.fromkeys(mias + [x[1] for x in self._fuertes()[:5]] + self.e["cfg"]["simbolos"]))[:8]
         return list(dict.fromkeys(self.e["cfg"]["simbolos"] + mias))
 
@@ -278,15 +284,17 @@ class Opciones:
     def _presupuesto(self):
         return min(self.valor() * self.e["cfg"]["prima_pct"] / 100, self.e["efectivo"])
 
-    def _comprar(self, k, motivo):
+    def _comprar(self, k, motivo, ev=None):
         e, com = self.e, self.e["cfg"]["comision"]
-        n = min(k["n"], int(self._presupuesto() // (k["ask"] * 100 + com)))
+        n = min(k["n"], int(self._presupuesto() * (ev["parte"] if ev else 1) // (k["ask"] * 100 + com)))
         if n < 1:
             raise ValueError("no alcanza el dinero permitido por operación")
         costo = n * 100 * k["ask"]
         e["efectivo"] -= costo + n * com
         e["posiciones"][k["contrato"]] = {"n": n, "precio": k["ask"], "costo": costo, "com": n * com, "t": time.time(), "dia": self._hoy(),
                                           "bid": k["bid"], "ask": k["ask"], "tq": k["tq"], "delta": k["delta"], "accion": self.cot[k["sim"]], "motivo": motivo}
+        if ev:
+            e["posiciones"][k["contrato"]].update(meta=ev["meta"], giro=ev["giro"], razones=[f"Plan: {ev['plan']}"] + [("Sí: " if ok else "No: ") + t for t, ok in ev["pruebas"]])
         self.evento(f"Compró {n} × {k['nombre']} a {k['ask']:.2f} ({motivo})")
 
     def _vender(self, c, precio, motivo):
@@ -310,6 +318,7 @@ class Opciones:
                             else round(v, 4) if isinstance(v, float) else v for k, v in op.items()])
         except OSError:
             self.evento("No pude escribir operaciones_opciones.csv (¿está abierto en Excel?). El panel sí guardó la operación.")
+        op["razones"] = p.get("razones")
 
     # ---- una vuelta ----
     def paso(self):
@@ -378,9 +387,9 @@ class Opciones:
                 self._vender(k, bid, "quedan pocos días")
             elif clara and r <= -c["stop_pct"] / 100:
                 self._vender(k, bid, "stop")
-            elif clara and r >= c["meta_pct"] / 100:
+            elif clara and r >= p.get("meta", c["meta_pct"]) / 100:
                 self._vender(k, bid, "meta")
-            elif clara and v and v[-1][5] >= p["dia"] and giro(v, x["tipo"], self._regla()["giro"]):
+            elif clara and v and v[-1][5] >= p["dia"] and giro(v, x["tipo"], p.get("giro") or self._regla()["giro"]):
                 self._vender(k, bid, "giro de la acción")
 
     def _freno(self):
@@ -395,13 +404,14 @@ class Opciones:
         if not e["activo"] or e["freno"] or not self.reloj["is_open"] or self._minuto() < 9 * 60 + 45:
             return []  # los primeros 15 minutos las opciones cotizan mal
         out = []
-        if e["cfg"]["perfil"] == "agresivo":
+        if e["cfg"]["perfil"] != "prudente":
             libres = int(e["cfg"]["max_abiertas"]) - len(e["posiciones"])
             mias = {partes(k)["sim"] for k in e["posiciones"]}
-            for _, s, t, d in self._fuertes():  # cada intento cuesta una consulta: pocos por vuelta y sin repetir en 15 minutos
+            for _, s, t, d, ev in self._fuertes():  # cada intento cuesta una consulta: pocos por vuelta y sin repetir en 15 minutos
                 if len(out) < min(libres, 5) and s not in mias and s in self.cot and dias(self._hoy(), d) <= 5 and e["vistas"].get(s) != d \
                         and time.time() - self.intentos.get(s, 0) > 900:
                     self.intentos[s] = time.time()
+                    self.plan[s] = ev
                     out.append((s, t, d))
             return out
         for s in e["cfg"]["simbolos"]:
@@ -417,14 +427,21 @@ class Opciones:
         with self.lock:
             if len(self.e["posiciones"]) >= self.e["cfg"]["max_abiertas"]:
                 return self._avisar(sim, f"Señal de {tipo} en {sim}, pero ya están abiertas todas las posiciones permitidas")
-            pres = self._presupuesto()
+            ev = self.plan.get(sim) if self.e["cfg"]["perfil"] == "trader" else None
+            pres = self._presupuesto() * (ev["parte"] if ev else 1)
         try:
-            k = self.elegir(sim, tipo, pres)
+            try:
+                k = self.elegir(sim, tipo, pres)
+            except ValueError:
+                if not ev or ev["parte"] == 1:
+                    raise
+                k = {**self.elegir(sim, tipo, self._presupuesto()), "n": 1}  # un solo contrato, sin pasar del máximo
+                ev = {**ev, "parte": 1}
             if k["tq"] != self._hoy():
                 raise ValueError("todavía no hay precios de hoy")
             with self.lock:
                 if self.e["activo"] and not self.e["freno"]:
-                    self._comprar(k, "señal")
+                    self._comprar(k, f"{ev['vela']}, {ev['n']} de 5 confirmaciones" if ev else "señal", ev)
                     self.e["vistas"][sim] = dia
         except ValueError as x:
             with self.lock:
@@ -523,7 +540,7 @@ class Opciones:
                     if malos:
                         raise ValueError("Alpaca no conoce " + ", ".join(malos))
                 if nuevo["perfil"] != e["cfg"]["perfil"]:
-                    self.evento("Opciones usa ahora la regla " + ("agresiva" if nuevo["perfil"] == "agresivo" else "prudente"))
+                    self.evento("Opciones usa ahora la regla " + agresivo.NOMBRE[nuevo["perfil"]])
                     self.prop.clear()
                     self.intentos.clear()
                 e["cfg"] = nuevo
@@ -591,9 +608,15 @@ class Opciones:
             marcas = [y for o in self.e["operaciones"] if partes(o["contrato"])["sim"] == sim
                       for y in ([o["entrada"], o["a_entrada"], "c"], [o["salida"], o["a_salida"], "v"])]
             marcas += [[x["t"], x["accion"], "c"] for c, x in self.e["posiciones"].items() if partes(c)["sim"] == sim]
+        grupos = None
+        if self.e["cfg"]["perfil"] == "trader" and k == self._regla()["n"]:
+            ev = trader.evaluar(v, trader.alcista(self.cerradas("SPY")))
+            grupos = [[ev["tipo"], [f"{ev['vela']}, plan de {ev['plan']}: cumplido"] + [f"{t}: {'cumplido' if ok else 'no cumplido'}" for t, ok in ev["pruebas"]]
+                       + [f"Tener {trader.PIDE} de 5 confirmaciones (lleva {ev['n']}): {'cumplido' if ev['vale'] else 'no cumplido'}"]]] if ev else \
+                     [["un contrato", ["Una vela de señal en el último cierre: no cumplido"]]]
         return {"par": sim, "op": True, "velas": [b[:5] for b in v[-n:]], "actual": actual, "pos": None,
                 "lineas": [[f"Media de {q}", m[-n:]], ["Nivel call", alto[-n:]], ["Nivel put", bajo[-n:]]],
-                "grupos": [["call", [f"Cerrar sobre {alto[-1]:,.2f}: {sube(alto[-1])}", f"Cerrar sobre la media de {q} ({m[-1]:,.2f}): {sube(m[-1])}"]],
+                "grupos": grupos or [["call", [f"Cerrar sobre {alto[-1]:,.2f}: {sube(alto[-1])}", f"Cerrar sobre la media de {q} ({m[-1]:,.2f}): {sube(m[-1])}"]],
                            ["put", [f"Cerrar bajo {bajo[-1]:,.2f}: {baja(bajo[-1])}", f"Cerrar bajo la media de {q} ({m[-1]:,.2f}): {baja(m[-1])}"]]],
                 "marcas": [y for y in marcas if y[0] >= v[-n:][0][0]]}
 
@@ -607,7 +630,7 @@ class Opciones:
             hoy = self._hoy() if self.reloj else str(date.today())
             pos = [{**p, **partes(k), "contrato": k, "nombre": self._nombre(k), "dias": dias(partes(k)["vence"], hoy), "vale": p["n"] * 100 * p["bid"],
                     "neto": p["n"] * (100 * p["bid"] - com) - p["costo"] - p["com"]} for k, p in e["posiciones"].items()]
-            return {"conectada": bool(self.api), "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": agresivo.DESC_OPC if e["cfg"]["perfil"] == "agresivo" else DESCRIPCION, "activo": e["activo"], "freno": e["freno"],
+            return {"conectada": bool(self.api), "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": {"agresivo": agresivo.DESC_OPC, "trader": agresivo.DESC_TRA}.get(e["cfg"]["perfil"], DESCRIPCION), "activo": e["activo"], "freno": e["freno"],
                     "valor": val, "efectivo": e["efectivo"], "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in pos),
                     "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "posiciones": pos, "operaciones": ops[-50:][::-1],
                     "curva": e["curva"][::paso] + [[time.time(), val]], "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error,

@@ -32,8 +32,9 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, Acciones, Investigador, Opciones, Simulador, Telefono
+    global actualizar, avisos, Acciones, Investigador, Opciones, Simulador, Telefono
     import actualizar
+    import avisos
     from acciones import Acciones
     from investigador import Investigador
     from opciones import Opciones
@@ -90,7 +91,8 @@ class Panel(BaseHTTPRequestHandler):
                     pass  # sin las fuentes, el panel usa las de Windows
             return self._enviar(200, pagina.encode(), "text/html; charset=utf-8")
         if self.path == "/api/estado" and self._permitido():
-            return self._enviar(200, {**SIM.estado(), "op": OPC.estado(), "ac": ACC.estado(), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
+            c, o, a = SIM.estado(), OPC.estado(), ACC.estado()
+            return self._enviar(200, {**c, "op": o, "ac": a, "avisos": avisos.juntar(c, o, a, c["cfg"]), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
         if self.path.startswith("/api/grafico?") and self._permitido():
             q = parse_qs(urlsplit(self.path).query)
             try:
