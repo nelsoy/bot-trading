@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, datos, torneo
+import agresivo, datos, motor, torneo
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -16,6 +16,8 @@ ESPACIO = {
     "impulso": {"n": [20, 40, 60, 90, 120, 180, 250]},
     "bandas": {"n": [20, 35, 50, 100], "k": [1, 1.5, 2, 2.5]},
     "rebote": {"n": [2, 3, 5, 14], "bajo": [5, 10, 20, 30], "sale": [5, 10, 20], "media": [100, 200]},
+    "apreton": {"n": [15, 20, 30, 50], "kc": [1, 1.5, 2], "sale": [10, 20, 30]},
+    "bloque": {"k": [1.5, 2, 3, 4], "meta": [1.5, 2, 3], "media": [0, 50, 200]},
 }
 COMUN = {"vol": [0, 15, 25, 40], "reg": [0, 1]}
 ACTUAL = {"Cripto": {"fam": "ruptura", "marco": "6h", "ent": 48, "sal": 24, "media": 200, "k": 3, "vol": 0, "reg": 0},
@@ -23,7 +25,8 @@ ACTUAL = {"Cripto": {"fam": "ruptura", "marco": "6h", "ent": 48, "sal": 24, "med
 # reglas conocidas de los repositorios de GitHub revisados: la búsqueda arranca por ellas y las va variando
 SEMILLAS = [{"fam": "ruptura", "ent": 20, "sal": 10, "media": 0, "k": 2}, {"fam": "ruptura", "ent": 55, "sal": 20, "media": 0, "k": 2},
             {"fam": "cruce", "r": 50, "x": 4}, {"fam": "cruce", "r": 20, "x": 4}, {"fam": "supertrend", "n": 10, "k": 3}, {"fam": "impulso", "n": 250},
-            {"fam": "impulso", "n": 90}, {"fam": "bandas", "n": 20, "k": 2}, {"fam": "rebote", "n": 2, "bajo": 10, "sale": 5, "media": 200}]
+            {"fam": "impulso", "n": 90}, {"fam": "bandas", "n": 20, "k": 2}, {"fam": "rebote", "n": 2, "bajo": 10, "sale": 5, "media": 200},
+            {"fam": "apreton", "n": 20, "kc": 1.5, "sale": 20}, {"fam": "bloque", "k": 2, "meta": 2, "media": 0}]
 GUIA = {"Cripto": "BTC-USD", "Bolsa": "SPY"}
 
 
@@ -35,7 +38,9 @@ def nombre(p):
     t = {"ruptura": lambda: f"Ruptura {p['ent']}/{p['sal']}" + (f", media {p['media']}" if p["media"] else "") + (f", stop {p['k']} ATR" if p["k"] else ""),
          "cruce": lambda: f"Cruce de medias {p['r']}/{p['r'] * p['x']}", "supertrend": lambda: f"Supertrend {p['n']}/{p['k']}",
          "impulso": lambda: f"Impulso de {p['n']} velas", "bandas": lambda: f"Bandas {p['n']}/{p['k']}",
-         "rebote": lambda: f"Rebote RSI {p['n']} bajo {p['bajo']}, sale en media {p['sale']}, filtro {p['media']}"}[p["fam"]]()
+         "rebote": lambda: f"Rebote RSI {p['n']} bajo {p['bajo']}, sale en media {p['sale']}, filtro {p['media']}",
+         "apreton": lambda: f"Apretón de Bollinger {p['n']}/{p['kc']}, sale en media {p['sale']}",
+         "bloque": lambda: f"Order block de {p['k']} ATR, meta {p['meta']} veces" + (f", media {p['media']}" if p["media"] else "")}[p["fam"]]()
     return t + (", velas de 6 h" if p["marco"] == "6h" else ", velas de 1 día") + (f", riesgo {p['vol']} %" if p["vol"] else "") + (", solo con mercado al alza" if p["reg"] else "")
 
 
@@ -63,6 +68,35 @@ def valida(p):
     return p["fam"] != "ruptura" or p["sal"] <= p["ent"]
 
 
+def apreton(v, n, kc, sale):
+    """Las bandas de Bollinger se meten dentro del canal de Keltner y, al salir, el precio rompe hacia arriba."""
+    c = [b[4] for b in v]
+    m, s2, a, x = torneo.sma(c, n), torneo.sma([q * q for q in c], n), motor.atr(v, n), torneo.sma(c, sale)
+    ap = [m[i] is not None and 2 * math.sqrt(max(0, s2[i] - m[i] ** 2)) < kc * a[i] for i in range(len(c))]
+    return torneo.estados(len(c), lambda i: i >= n + 10 and not ap[i] and any(ap[i - 5:i]) and c[i] > max(c[i - 10:i]), lambda i: x[i] is None or c[i] < x[i])
+
+
+def bloque(v, k, meta, media):
+    """Zona de la última vela roja antes de un impulso fuerte. Compra si el precio vuelve a ella y rebota."""
+    c, a = [b[4] for b in v], motor.atr(v)
+    l = torneo.sma(c, media) if media else None
+    w, zona, pos = [], None, None
+    for i, (_, o, h, b, cl) in enumerate(x[:5] for x in v):
+        if pos:
+            if cl < pos[1] or cl >= pos[2] or i - pos[0] >= 40:
+                pos = None
+        elif zona and cl < zona[0]:
+            zona = None  # la zona se rompió
+        elif zona and b <= zona[1] and cl > o and cl > zona[1] and (not l or l[i] is not None and cl > l[i]):
+            pos, zona = (i, zona[0], cl + meta * (cl - zona[0])), None
+        if not pos and i >= 20 and cl > max(q[2] for q in v[i - 10:i]):
+            j = next((j for j in range(i - 1, i - 6, -1) if v[j][4] < v[j][1]), None)
+            if j is not None and cl - v[j][3] >= k * a[i]:
+                zona = (v[j][3], v[j][1])
+        w.append(1.0 if pos else 0.0)
+    return w
+
+
 def pesos(p, v, anual, alza):
     """Parte del dinero invertida al cierre de cada vela, usando solo lo que ya se sabía."""
     c, f = [b[4] for b in v], p["fam"]
@@ -73,6 +107,10 @@ def pesos(p, v, anual, alza):
         w = [1.0 if x > y else 0.0 for x, y in zip(a, b)]
     elif f == "supertrend":
         w = torneo.supertrend(v, p["n"], p["k"])
+    elif f == "apreton":
+        w = apreton(v, p["n"], p["kc"], p["sale"])
+    elif f == "bloque":
+        w = bloque(v, p["k"], p["meta"], p["media"])
     elif f == "impulso":
         w = [1.0 if i >= p["n"] and c[i] > c[i - p["n"]] else 0.0 for i in range(len(c))]
     elif f == "bandas":
@@ -257,7 +295,7 @@ class Investigador:
         M = self.e["mercados"][k]
         top = sorted((x for x in M["pruebas"].values() if x["compras"] >= 40), key=lambda x: -x["nota"])[:15]
         semillas = [ACTUAL[k]] + [{**s, "marco": "1d", "vol": 0, "reg": 0} for s in SEMILLAS]
-        nueva = next((s for s in semillas if clave(s) not in M["pruebas"]), None) if not M["ronda"] else None
+        nueva = next((s for s in semillas if clave(s) not in M["pruebas"]), None)
         for _ in range(200):
             p = nueva or vecina(self.z, self.z.choice(top)["p"], k) if len(top) >= 8 and self.z.random() < 0.55 else al_azar(self.z, k)
             if valida(p) and clave(p) not in M["pruebas"]:

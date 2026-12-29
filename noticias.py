@@ -187,7 +187,7 @@ class Noticias:
             if o.get("noticia"):
                 x = g.setdefault(o["noticia"]["op"], [0, 0, 0.0])
                 x[0], x[1], x[2] = x[0] + 1, x[1] + (o["neto"] > 0), x[2] + o["neto"]
-        return {"frena": self.e["frena"], "ok": self.ok, "error": self.error, "conectada": bool(self.opc.api), "leidas": total, "fallas": self.fallas,
+        return {"frena": self.e["frena"], "ok": self.ok, "error": self.error, "conectada": bool(self.opc.api), "leidas": total, "desde": min((a["t"] for a in self.e["art"].values()), default=None), "fallas": self.fallas,
                 "mias": [{"cuenta": c, "sim": s, "tipo": t if c == "opciones" else "acción", **self.para(s, t)} for c, s, t, _ in self._mias()],
                 "fuertes": sorted((x for x in fuertes if abs(x["puntos"]) >= LIMITE), key=lambda x: -abs(x["puntos"]))[:12], "mundo": self.mundo[:20],
                 "medida": [{"op": k, "n": v[0], "ganadas": v[1], "neto": v[2]} for k, v in sorted(g.items())]}

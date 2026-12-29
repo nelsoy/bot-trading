@@ -1,7 +1,8 @@
 {
- "version": "1.13.0",
+ "version": "1.14.0",
  "notas": [
-  "Página Noticias: un agente lee titulares y opina sobre cada compra"
+  "Gráfico: botón Repasar, para practicar vela por vela con precios pasados",
+  "Pruebas: busca también con el apretón de Bollinger y los order blocks"
  ],
  "archivos": {
   "LEEME.txt": "f77187bf63fcdb40ed598ac5a1359c116b401766a0e57522b84ec59685672379",
@@ -11,9 +12,9 @@
   "avisos.py": "8a06223da2e8a86d182b44e1c6b731fb230861d30a7a0347dc65a8404f45c139",
   "bot.py": "e4f1e10a4f59ee8052f3dcb5e2bad6218389c0e3ce60c012dcbd49eacd74b931",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
-  "investigador.py": "c283ba22e30b0f7b988a072048ef07c628c42c3e652432afe816bb22d1f6a569",
+  "investigador.py": "6b66df653fb215655944d82ecb506520ac93f4d4e0ba5953b2d85687b03d1b45",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
-  "noticias.py": "2a9db256640495570ee3a35ce97e594ea080bb3774a8c50509cfb5c19a018d33",
+  "noticias.py": "ca67fd22e4700e2c27ad2d9e29b19ee3fb11cb049fc60da48dc110b63dfe8103",
   "opciones.py": "d39dc84aded74749ddee1bc23ca9e4abe86f13d58e3cfafd4bb6fe5080621deb",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "scalping.py": "7cb4a4dadb33b44ce36b19b931a01d8dda66f0565191717eee86add8ecb04485",
@@ -23,6 +24,6 @@
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "bbefb959f8c90959befbc34d2731b52f7b60e7d4f0e85408db906f68561c5372"
+  "web/index.html": "14cac4826b51d4205416ecfe9aef879a80d7735294a68b90bb8f6a5b4c93e74d"
  }
 }
