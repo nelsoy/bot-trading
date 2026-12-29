@@ -62,3 +62,7 @@ Para recibirlos en Windows, pulsa 'Avisarme también en Windows' y deja el panel
 
 REGLA TRADER
 Solo en Opciones. La vela del día decide el plan y exige 4 de 5 confirmaciones.
+
+NOTICIAS
+Lee titulares de las empresas (Alpaca) y del mundo (BBC, CNBC, Reserva Federal) y opina sobre cada compra.
+Puede solo opinar o frenar las compras automáticas que tengan noticias en contra.

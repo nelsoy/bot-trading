@@ -166,7 +166,7 @@ class Opciones:
         self.ruta_claves = os.path.join(carpeta, "alpaca.json")
         self.lock, self.vuelta = threading.RLock(), threading.Lock()
         self.api = self.reloj = self.error = self.ultimo_ok = None
-        self.acciones_de, self.cot_dia = None, {}
+        self.acciones_de, self.cot_dia, self.noticias = None, {}, None
         self.velas, self.velas_de, self.cot, self.prop, self.avisos, self.intentos, self.plan = {}, None, {}, {}, {}, {}, {}
         try:
             with open(self.archivo, encoding="utf-8") as f:
@@ -293,6 +293,8 @@ class Opciones:
         e["efectivo"] -= costo + n * com
         e["posiciones"][k["contrato"]] = {"n": n, "precio": k["ask"], "costo": costo, "com": n * com, "t": time.time(), "dia": self._hoy(),
                                           "bid": k["bid"], "ask": k["ask"], "tq": k["tq"], "delta": k["delta"], "accion": self.cot[k["sim"]], "motivo": motivo}
+        if self.noticias:
+            e["posiciones"][k["contrato"]]["noticia"] = self.noticias.para(k["sim"], k["tipo"])
         if ev:
             e["posiciones"][k["contrato"]].update(meta=ev["meta"], giro=ev["giro"], razones=[f"Plan: {ev['plan']}"] + [("Sí: " if ok else "No: ") + t for t, ok in ev["pruebas"]])
         self.evento(f"Compró {n} × {k['nombre']} a {k['ask']:.2f} ({motivo})")
@@ -318,7 +320,7 @@ class Opciones:
                             else round(v, 4) if isinstance(v, float) else v for k, v in op.items()])
         except OSError:
             self.evento("No pude escribir operaciones_opciones.csv (¿está abierto en Excel?). El panel sí guardó la operación.")
-        op["razones"] = p.get("razones")
+        op["razones"], op["noticia"] = p.get("razones"), p.get("noticia")
 
     # ---- una vuelta ----
     def paso(self):
@@ -430,6 +432,8 @@ class Opciones:
             ev = self.plan.get(sim) if self.e["cfg"]["perfil"] == "trader" else None
             pres = self._presupuesto() * (ev["parte"] if ev else 1)
         try:
+            if self.noticias:
+                self.noticias.revisar(sim, tipo)
             try:
                 k = self.elegir(sim, tipo, pres)
             except ValueError:

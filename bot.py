@@ -32,11 +32,12 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, avisos, Acciones, Investigador, Opciones, Simulador, Telefono
+    global actualizar, avisos, Acciones, Investigador, Noticias, Opciones, Simulador, Telefono
     import actualizar
     import avisos
     from acciones import Acciones
     from investigador import Investigador
+    from noticias import Noticias
     from opciones import Opciones
     from simulador import Simulador
     from telefono import Telefono
@@ -92,7 +93,7 @@ class Panel(BaseHTTPRequestHandler):
             return self._enviar(200, pagina.encode(), "text/html; charset=utf-8")
         if self.path == "/api/estado" and self._permitido():
             c, o, a = SIM.estado(), OPC.estado(), ACC.estado()
-            return self._enviar(200, {**c, "op": o, "ac": a, "avisos": avisos.juntar(c, o, a, c["cfg"]), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
+            return self._enviar(200, {**c, "op": o, "ac": a, "avisos": avisos.juntar(c, o, a, c["cfg"], NOT.alertas()), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
         if self.path.startswith("/api/grafico?") and self._permitido():
             q = parse_qs(urlsplit(self.path).query)
             try:
@@ -106,6 +107,8 @@ class Panel(BaseHTTPRequestHandler):
                 return self._enviar(200, ACC.grafico(sim) if "acciones" in u.path else OPC.grafico(sim) if u.path.endswith("grafico") else OPC.contratos(sim))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
+        if self.path == "/api/noticias" and self._permitido():
+            return self._enviar(200, NOT.resumen())
         if self.path.startswith("/api/pruebas") and self._permitido():
             u = urlsplit(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -133,6 +136,8 @@ class Panel(BaseHTTPRequestHandler):
                 if self._remoto() and d["accion"] in ("op_claves", "op_desconectar"):
                     raise ValueError("eso solo se cambia desde la PC")
                 OPC.accion(d["accion"], d)
+            elif str(d.get("accion")).startswith("no_"):
+                NOT.accion(d["accion"])
             elif str(d.get("accion")).startswith("pr_"):
                 INV.accion(d["accion"])
             elif str(d.get("accion")).startswith("ac_"):
@@ -170,6 +175,8 @@ if __name__ == "__main__":
     INV = insistir(lambda: Investigador(os.path.join(AQUI, "datos_bot"), SIM))
     threading.Thread(target=SIM.ciclo, daemon=True).start()
     threading.Thread(target=INV.ciclo, daemon=True).start()
+    NOT = insistir(lambda: Noticias(os.path.join(AQUI, "datos_bot"), OPC, ACC))
+    threading.Thread(target=NOT.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()
     threading.Thread(target=SIM.vigilar_version, daemon=True).start()
     print("Bot de trading SIMULADO en marcha:", url)

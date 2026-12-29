@@ -65,9 +65,12 @@ class Acciones:
         precio, stop, usd = self._calculo(s)
         if usd < 10:
             raise ValueError("no queda dinero simulado para otra compra")
+        nota = self.opc.noticias
+        if nota and motivo != "a mano":
+            nota.revisar(s)
         self.e["efectivo"] -= usd
         self.e["posiciones"][s] = {"cant": usd / precio, "precio": precio, "usd": usd, "stop": stop, "ultimo": self.opc.cot[s],
-                                   "t": time.time(), "dia": self.opc._hoy(), "motivo": motivo}
+                                   "t": time.time(), "dia": self.opc._hoy(), "motivo": motivo, "noticia": nota.para(s) if nota else None}
         self.evento(f"Compró {usd:.2f} $ de {s} a {precio:,.2f} ({motivo})")
 
     def _vender(self, s, motivo):
@@ -90,6 +93,7 @@ class Acciones:
                             else round(v, 4) if isinstance(v, float) else v for k, v in op.items()])
         except OSError:
             self.evento("No pude escribir operaciones_acciones.csv (¿está abierto en Excel?). El panel sí guardó la operación.")
+        op["noticia"] = p.get("noticia")
 
     def paso(self):
         """La llama opciones después de leer los precios."""
