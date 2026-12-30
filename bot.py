@@ -32,13 +32,14 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, avisos, Acciones, Investigador, Noticias, Opciones, Simulador, Telefono
+    global actualizar, avisos, Acciones, Investigador, Noticias, Opciones, Resultados, Simulador, Telefono
     import actualizar
     import avisos
     from acciones import Acciones
     from investigador import Investigador
     from noticias import Noticias
     from opciones import Opciones
+    from resultados import Resultados
     from simulador import Simulador
     from telefono import Telefono
 
@@ -178,6 +179,8 @@ if __name__ == "__main__":
     INV.api = lambda: OPC.api
     NOT = insistir(lambda: Noticias(os.path.join(AQUI, "datos_bot"), OPC, ACC))
     threading.Thread(target=NOT.ciclo, daemon=True).start()
+    RES = insistir(lambda: Resultados(os.path.join(AQUI, "datos_bot"), OPC))
+    threading.Thread(target=RES.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()
     threading.Thread(target=SIM.vigilar_version, daemon=True).start()
     print("Bot de trading SIMULADO en marcha:", url)

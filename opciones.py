@@ -102,8 +102,8 @@ def _bs(S, K, T, v, tipo, r=0.04):
     return K * math.exp(-r * T) * N(-b) - S * N(-a), N(a) - 1
 
 
-def delta_estimada(S, K, d, medio, tipo):
-    """Para cuando Alpaca no manda la delta."""
+def vol_implicita(S, K, d, medio, tipo):
+    """Volatilidad que explica el precio de la opción. Para cuando Alpaca no la manda."""
     a, b, T = 0.01, 4.0, max(d, 1) / 365
     for _ in range(50):
         m = (a + b) / 2
@@ -111,7 +111,29 @@ def delta_estimada(S, K, d, medio, tipo):
             b = m
         else:
             a = m
-    return _bs(S, K, T, (a + b) / 2, tipo)[1]
+    return (a + b) / 2
+
+
+def delta_estimada(S, K, d, medio, tipo):
+    """Para cuando Alpaca no manda la delta."""
+    return _bs(S, K, max(d, 1) / 365, vol_implicita(S, K, d, medio, tipo), tipo)[1]
+
+
+CARA, BARATA = 1.4, 1.0  # lo normal es que la opción cobre algo más de lo que la acción se ha movido
+
+
+def prima(iv, v):
+    """Compara lo que la opción cobra por movimiento (implícita) con lo que la acción se movió en 20 días (real)."""
+    c = [x[4] for x in v[-21:]]
+    if not iv or iv <= 0 or len(c) < 21:
+        return None
+    r = [math.log(b / a) for a, b in zip(c, c[1:])]
+    m = sum(r) / 20
+    real = math.sqrt(sum((x - m) ** 2 for x in r) / 19 * 252)
+    if real < 0.01:
+        return None
+    q = iv / real
+    return {"op": "cara" if q >= CARA else "barata" if q <= BARATA else "normal", "iv": round(iv, 4), "real": round(real, 4), "razon": round(q, 2)}
 
 
 def cotiza(s):
@@ -166,7 +188,7 @@ class Opciones:
         self.ruta_claves = os.path.join(carpeta, "alpaca.json")
         self.lock, self.vuelta = threading.RLock(), threading.Lock()
         self.api = self.reloj = self.error = self.ultimo_ok = None
-        self.acciones_de, self.cot_dia, self.noticias = None, {}, None
+        self.acciones_de, self.cot_dia, self.noticias, self.resultados = None, {}, None, None
         self.velas, self.velas_de, self.cot, self.prop, self.avisos, self.intentos, self.plan = {}, None, {}, {}, {}, {}, {}
         try:
             with open(self.archivo, encoding="utf-8") as f:
@@ -274,11 +296,14 @@ class Opciones:
             nota = abs(abs(delta) - xm) + abs(d - dm) / 100
             if mejor is None or nota < mejor["nota"]:
                 mejor = {**p, "contrato": c, "bid": bid, "ask": ask, "tq": tq, "delta": delta, "dias": d, "nota": nota,
-                         "theta": (s.get("greeks") or {}).get("theta"), "nombre": self._nombre(c)}
+                         "theta": (s.get("greeks") or {}).get("theta"), "iv": s.get("impliedVolatility"), "nombre": self._nombre(c)}
         if not mejor:
             raise ValueError(f"ningún contrato cabe en {presupuesto:,.0f} $ por operación" if caros else "no hay contratos con buen precio de compra y venta")
         mejor["n"] = min(20, int(presupuesto // (mejor["ask"] * 100 + com)))
         mejor["equilibrio"] = mejor["strike"] + mejor["ask"] * (1 if tipo == "call" else -1)
+        iv = float(mejor.pop("iv") or 0) or vol_implicita(S, mejor["strike"], mejor["dias"], (mejor["bid"] + mejor["ask"]) / 2, tipo)
+        mejor["prima"] = prima(iv, self.cerradas(sim))
+        mejor["resultado"] = self.resultados.proximo(sim) if self.resultados else None
         return mejor
 
     def _presupuesto(self):
@@ -292,7 +317,7 @@ class Opciones:
         costo = n * 100 * k["ask"]
         e["efectivo"] -= costo + n * com
         e["posiciones"][k["contrato"]] = {"n": n, "precio": k["ask"], "costo": costo, "com": n * com, "t": time.time(), "dia": self._hoy(),
-                                          "bid": k["bid"], "ask": k["ask"], "tq": k["tq"], "delta": k["delta"], "accion": self.cot[k["sim"]], "motivo": motivo}
+                                          "bid": k["bid"], "ask": k["ask"], "tq": k["tq"], "delta": k["delta"], "accion": self.cot[k["sim"]], "motivo": motivo, "prima": k.get("prima")}
         if self.noticias:
             e["posiciones"][k["contrato"]]["noticia"] = self.noticias.para(k["sim"], k["tipo"])
         if ev:
@@ -320,7 +345,7 @@ class Opciones:
                             else round(v, 4) if isinstance(v, float) else v for k, v in op.items()])
         except OSError:
             self.evento("No pude escribir operaciones_opciones.csv (¿está abierto en Excel?). El panel sí guardó la operación.")
-        op["razones"], op["noticia"] = p.get("razones"), p.get("noticia")
+        op["razones"], op["noticia"], op["prima"] = p.get("razones"), p.get("noticia"), p.get("prima")
 
     # ---- una vuelta ----
     def paso(self):
@@ -432,6 +457,8 @@ class Opciones:
             ev = self.plan.get(sim) if self.e["cfg"]["perfil"] == "trader" else None
             pres = self._presupuesto() * (ev["parte"] if ev else 1)
         try:
+            if self.resultados:
+                self.resultados.revisar(sim)
             if self.noticias:
                 self.noticias.revisar(sim, tipo)
             try:
@@ -624,6 +651,15 @@ class Opciones:
                            ["put", [f"Cerrar bajo {bajo[-1]:,.2f}: {baja(bajo[-1])}", f"Cerrar bajo la media de {q} ({m[-1]:,.2f}): {baja(m[-1])}"]]],
                 "marcas": [y for y in marcas if y[0] >= v[-n:][0][0]]}
 
+    def _medida(self):
+        """Resultado de las operaciones cerradas según lo cara que estaba la prima al comprar."""
+        g = {}
+        for o in self.e["operaciones"]:
+            if o.get("prima"):
+                x = g.setdefault(o["prima"]["op"], [0, 0, 0.0])
+                x[0], x[1], x[2] = x[0] + 1, x[1] + (o["neto"] > 0), x[2] + o["neto"]
+        return [{"op": k, "n": g[k][0], "ganadas": g[k][1], "neto": g[k][2]} for k in ("barata", "normal", "cara") if k in g]
+
     def estado(self):
         with self.lock:
             e, ops, val, pico, caida = self.e, self.e["operaciones"], self.valor(), 0, 0
@@ -632,9 +668,9 @@ class Opciones:
                 caida = max(caida, (pico - v) / pico * 100)
             paso, com = max(1, len(e["curva"]) // 400), e["cfg"]["comision"]
             hoy = self._hoy() if self.reloj else str(date.today())
-            pos = [{**p, **partes(k), "contrato": k, "nombre": self._nombre(k), "dias": dias(partes(k)["vence"], hoy), "vale": p["n"] * 100 * p["bid"],
+            pos = [{**p, **partes(k), "contrato": k, "nombre": self._nombre(k), "dias": dias(partes(k)["vence"], hoy), "vale": p["n"] * 100 * p["bid"], "resultado": self.resultados.proximo(partes(k)["sim"]) if self.resultados else None,
                     "neto": p["n"] * (100 * p["bid"] - com) - p["costo"] - p["com"]} for k, p in e["posiciones"].items()]
-            return {"conectada": bool(self.api), "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": {"agresivo": agresivo.DESC_OPC, "trader": agresivo.DESC_TRA}.get(e["cfg"]["perfil"], DESCRIPCION), "activo": e["activo"], "freno": e["freno"],
+            return {"conectada": bool(self.api), "medida": self._medida(), "resultados": self.resultados.resumen() if self.resultados else None, "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": {"agresivo": agresivo.DESC_OPC, "trader": agresivo.DESC_TRA}.get(e["cfg"]["perfil"], DESCRIPCION), "activo": e["activo"], "freno": e["freno"],
                     "valor": val, "efectivo": e["efectivo"], "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in pos),
                     "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "posiciones": pos, "operaciones": ops[-50:][::-1],
                     "curva": e["curva"][::paso] + [[time.time(), val]], "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error,

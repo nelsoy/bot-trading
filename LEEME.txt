@@ -63,6 +63,11 @@ Para recibirlos en Windows, pulsa 'Avisarme también en Windows' y deja el panel
 REGLA TRADER
 Solo en Opciones. La vela del día decide el plan y exige 4 de 5 confirmaciones.
 
+RESULTADOS Y PRIMAS
+El bot lee en Nasdaq qué día publica resultados cada empresa. No compra opciones por su cuenta
+si faltan 7 días o menos. No vende las que ya tienes: solo muestra la fecha.
+En cada compra anota si la prima estaba barata, normal o cara, para medir si eso importa.
+
 NOTICIAS
 Lee titulares de las empresas (Alpaca) y del mundo (BBC, CNBC, Reserva Federal) y opina sobre cada compra.
 Puede solo opinar o frenar las compras automáticas que tengan noticias en contra.
