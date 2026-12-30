@@ -2,7 +2,7 @@
 import csv, json, os, threading, time
 from datetime import date, datetime
 
-import agresivo, motor, opciones
+import agresivo, maquina, motor, opciones
 
 POR_DEFECTO = {"perfil": "prudente", "capital": 5000.0, "riesgo_pct": 1.0, "max_posicion_pct": 25.0, "max_abiertas": 4.0, "stop_atr": 3.0,
                "deslizamiento_pct": 0.05, "caida_max_pct": 15.0}
@@ -93,7 +93,7 @@ class Acciones:
                             else round(v, 4) if isinstance(v, float) else v for k, v in op.items()])
         except OSError:
             self.evento("No pude escribir operaciones_acciones.csv (¿está abierto en Excel?). El panel sí guardó la operación.")
-        op["noticia"] = p.get("noticia")
+        op["noticia"], op["maq"] = p.get("noticia"), p.get("maq")
 
     def paso(self):
         """La llama opciones después de leer los precios."""
@@ -267,7 +267,7 @@ class Acciones:
                 pico = max(pico, v)
                 caida = max(caida, (pico - v) / pico * 100)
             des = 1 - e["cfg"]["deslizamiento_pct"] / 100
-            return {"conectada": bool(o.api), "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": agresivo.DESC_ACC if e["cfg"]["perfil"] == "agresivo" else DESCRIPCION, "activo": e["activo"], "freno": e["freno"],
+            return {"conectada": bool(o.api), "maquina": maquina.medida(ops, lambda x: 100 * x["neto"] / x["usd"]), "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": agresivo.DESC_ACC if e["cfg"]["perfil"] == "agresivo" else DESCRIPCION, "activo": e["activo"], "freno": e["freno"],
                     "valor": val, "efectivo": e["efectivo"], "caida_max": caida, "comisiones": 0, "ops_total": len(ops),
                     "ganadas": sum(x["neto"] > 0 for x in ops), "operaciones": ops[-50:][::-1],
                     "posiciones": [{**p, "sim": s, "neto": p["cant"] * p["ultimo"] * des - p["usd"]} for s, p in e["posiciones"].items()],

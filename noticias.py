@@ -16,6 +16,10 @@ R = lambda *x: [(re.compile(p, re.I), t, n) for p, t, n in x]
 REGLAS = R(
     (r"\b(cuts?|lowers?|slash(es)?|withdraws?|reduces?)\b.*\b(guidance|outlook|forecast)\b", "Bajó sus previsiones", -3),
     (r"\b(raises?|lifts?|boosts?|hikes?)\b.*\b(guidance|outlook|forecast)\b", "Subió sus previsiones", 3),
+    (r"\brestat(es?|ed|ing|ements?)\b.*\b(financials?|results|earnings|statements?|filings?)\b|no longer be relied|non-?reliance|\bmaterial weakness", "Corrige sus estados financieros", -3),
+    (r"\bdelist", "Puede salir de la bolsa", -3), (r"\b(impairment|write-?downs?|write-?offs?|writes? (down|off))\b", "Pérdida contable grande", -2),
+    (r"^(?!.*\b(initial public|ipo)\b).*\b(public|secondary|stock|shares?|equity|registered direct|at-the-market|convertible notes?)\b.{0,30}\boffering\b", "Emite acciones nuevas", -2),
+    (r"\b(ceo|cfo|chief (executive|financial))\b.{0,60}\b(resign(s|ed|ation)?|steps? down|stepping down|ousted|(is|was) fired|departs?(?! from)|to leave)\b|\b(ousts?|fires)\b.{0,30}\b(ceo|cfo)\b", "Se va un directivo principal", -2),
     (r"\b(fraud|accounting irregularit|bankruptcy|chapter 11)", "Fraude o quiebra", -3),
     (r"\bmiss(es|ed)?\b.*\b(estimates?|expectations?|views?|consensus|eps|revenue|sales)\b", "Resultados por debajo de lo esperado", -2),
     (r"\b(beats?|tops?|exceeds?)\b.*\b(estimates?|expectations?|views?|consensus|eps|revenue|sales)\b", "Resultados mejores de lo esperado", 2),
@@ -34,7 +38,10 @@ TEMAS = R((r"\bfed(eral reserve)?\b|interest rate|rate (cut|hike)|\bfomc\b|centr
           (r"tariff|trade (war|deal|talks)|sanction|export", "Comercio y aranceles", 0), (r"\boil\b|opec|crude|\bgas prices\b|energy", "Petróleo y energía", 0),
           (r"\bwar\b|missile|invasion|airstrike|ceasefire|troops|attack", "Conflictos", 0), (r"stocks?|markets?|wall street|recession|economy|\bgdp\b|bank", "Mercados y economía", 0),
           (r"bitcoin|crypto", "Cripto", 0), (r"\bchips?\b|nvidia|\bai\b|artificial intelligence", "Tecnología", 0))
-VENTANA, LIMITE = 72 * 3600, 1.5
+# No dicen si subirá o bajará, pero pueden hacer saltar el precio: avisan tanto en calls como en puts
+RIESGOS = R((r"^(?!.*\bresum).*(\btrading\b.{0,25}\b(halt(s|ed)?|suspend(s|ed)?|suspension|paused?)\b|\b(halt(s|ed)?|suspend(s|ed)?)\b.{0,20}\btrading\b|\b(shares|stock) (are |were )?halted\b)", "Acción suspendida", 0),
+            (r"\b(to be acquired|agrees? to be (bought|acquired)|takeover (bid|offer|interest|target|talks)|buyout (bid|offer|talks)|merger (talks|rumou?rs?|speculation|mania|agreement|deal)|in talks to (merge|be acquired))\b", "Posible compra o fusión", 0))
+VENTANA, LIMITE, RECIENTE, MUEVE = 72 * 3600, 1.5, 24 * 3600, 3.0  # MUEVE: % contra el cierre de ayer
 
 
 def clasificar(titular):
@@ -42,6 +49,10 @@ def clasificar(titular):
         return 0, None
     x = [(n, t) for p, t, n in REGLAS if p.search(titular)]
     return max(x, key=lambda q: abs(q[0])) if x else (0, None)
+
+
+def riesgo(titular):
+    return None if RUIDO.search(titular) else next((t for p, t, _ in RIESGOS if p.search(titular)), None)
 
 
 def _t(s):
@@ -52,7 +63,7 @@ class Noticias:
     def __init__(self, carpeta, opc, acc):
         self.archivo, self.opc, self.acc = os.path.join(carpeta, "noticias.json"), opc, acc
         self.lock, self.error, self.ok, self.mundo, self.fallas, self.leidos = threading.RLock(), None, None, [], [], set()
-        self.e = {"frena": False, "art": {}}
+        self.e = {"frena": False, "art": {}, "mov": {}}
         try:
             with open(self.archivo, encoding="utf-8") as f:
                 self.e.update(json.load(f))
@@ -86,7 +97,7 @@ class Noticias:
             for n in d.get("news") or []:
                 tit, url = str(n.get("headline") or "")[:300], str(n.get("url") or "")
                 p, tema = clasificar(tit)
-                nuevas[str(n["id"])] = {"t": _t(n.get("created_at") or n["updated_at"]), "tit": tit, "url": url if url.startswith("https://") else "", "sim": list(n.get("symbols") or [])[:30], "p": p, "tema": tema}
+                nuevas[str(n["id"])] = {"t": _t(n.get("created_at") or n["updated_at"]), "tit": tit, "url": url if url.startswith("https://") else "", "sim": list(n.get("symbols") or [])[:30], "p": p, "tema": tema, "r": riesgo(tit)}
             pag = d.get("next_page_token")
             if not pag:
                 break
@@ -127,7 +138,42 @@ class Noticias:
                 self.error = str(x)
                 if not isinstance(x, ValueError):
                     traceback.print_exc()
-            time.sleep(300 if self.opc.reloj and self.opc.reloj["is_open"] else 900)
+            for _ in range(10 if self.opc.reloj and self.opc.reloj["is_open"] else 30):
+                try:
+                    self.mover()
+                except Exception:
+                    traceback.print_exc()
+                time.sleep(30)
+
+    # ---- movimientos ----
+    def cambio(self, sim):
+        """% contra el cierre anterior, solo con un precio de hoy. None si no se sabe."""
+        o = self.opc
+        if not o.reloj or sim not in o.cot or o.cot_dia.get(sim) != o._hoy():
+            return None
+        v = [b for b in o.velas.get(sim, []) if b[5] < o._hoy()]
+        return (o.cot[sim] / v[-1][4] - 1) * 100 if v and opciones.dias(o._hoy(), v[-1][5]) <= 5 else None
+
+    def mover(self):
+        """Guarda la primera vez del día que algo comprado se mueve 3 % o más, para avisar una sola vez."""
+        if not self.opc.reloj or not self.opc.reloj["is_open"]:
+            return
+        hoy, nuevo = self.opc._hoy(), False
+        with self.lock:
+            for s in {s for _, s, _, _ in self._mias()}:
+                x = self.cambio(s)
+                if x is not None and abs(x) >= MUEVE and f"{hoy}|{s}" not in self.e["mov"]:
+                    self.e["mov"][f"{hoy}|{s}"], nuevo = {"t": time.time(), "pct": round(x, 2)}, True
+            if nuevo:
+                self.e["mov"] = {k: m for k, m in self.e["mov"].items() if m["t"] > time.time() - VENTANA}
+        if nuevo:
+            self.guardar()
+
+    def _riesgo(self, sim):
+        """La noticia de riesgo más nueva de las últimas 24 horas que hable de esa empresa."""
+        with self.lock:
+            x = [a for a in self.e["art"].values() if a.get("r") and sim in a["sim"] and len(a["sim"]) <= 3 and time.time() - a["t"] < RECIENTE]
+        return max(x, key=lambda a: a["t"]) if x else None
 
     # ---- opinar ----
     def puntos(self, sim):
@@ -145,28 +191,35 @@ class Noticias:
     def para(self, sim, tipo="call"):
         """Opinión para una compra que gana si sube (call o acción) o si baja (put)."""
         p, a = self.puntos(sim)
-        q = p if tipo == "call" else -p
+        q, r = p if tipo == "call" else -p, self._riesgo(sim)
+        if r and q > -LIMITE:
+            return {"op": "riesgo", "puntos": p, "tema": r["r"], "tit": r["tit"], "url": r["url"], "t": r["t"]}
         return {"op": "a favor" if q >= LIMITE else "en contra" if q <= -LIMITE else "neutral", "puntos": p, **({"tema": a["tema"], "tit": a["tit"], "url": a["url"], "t": a["t"]} if a else {})}
 
     def revisar(self, sim, tipo="call"):
         """Solo detiene una compra automática si el dueño lo activó."""
         if self.e["frena"]:
             o = self.para(sim, tipo)
-            if o["op"] == "en contra":
-                raise ValueError(f"noticias en contra ({o['tema']})")
+            if o["op"] in ("en contra", "riesgo"):
+                raise ValueError(f"noticias {'en contra' if o['op'] == 'en contra' else 'de riesgo'} ({o['tema']})")
 
     def _mias(self):
         return [("opciones", opciones.partes(k)["sim"], opciones.partes(k)["tipo"], p) for k, p in list(self.opc.e["posiciones"].items())] + \
                [("acciones", s, "call", p) for s, p in list(self.acc.e["posiciones"].items())]
 
     def alertas(self):
-        """Noticias en contra de algo que ya está comprado, publicadas después de la compra."""
+        """Noticias en contra o de riesgo, y movimientos fuertes, de algo que ya está comprado; solo lo posterior a la compra."""
         out = []
         for cuenta, s, tipo, p in self._mias():
             o = self.para(s, tipo)
-            if o["op"] == "en contra" and o["t"] > p["t"]:
+            if o["op"] in ("en contra", "riesgo") and o["t"] > p["t"]:
                 out.append({"id": f"{cuenta}|{s}|{o['t']:.0f}|n", "clase": "noticia", "cuenta": cuenta, "que": s, "sim": s, "t": o["t"], "precio": None, "invertido": None, "neto": None,
-                            "motivo": o["tema"], "detalle": None, "tit": o["tit"], "url": o["url"]})
+                            "motivo": o["tema"], "detalle": None, "tit": o["tit"], "url": o["url"], "op": o["op"]})
+            with self.lock:
+                mov = [(k, m) for k, m in self.e["mov"].items() if k.endswith("|" + s) and m["t"] > p["t"]]
+            for k, m in mov:
+                out.append({"id": f"{cuenta}|{k}|m", "clase": "movimiento", "cuenta": cuenta, "que": s, "sim": s, "t": m["t"], "precio": None, "invertido": None, "neto": None,
+                            "pct": m["pct"], "motivo": f"{s} {'subió' if m['pct'] > 0 else 'bajó'} {abs(m['pct']):.1f} % contra el cierre anterior", "detalle": None})
         return out
 
     # ---- panel ----
@@ -179,9 +232,10 @@ class Noticias:
 
     def resumen(self):
         with self.lock:
-            sims = {s for a in self.e["art"].values() if a["p"] for s in a["sim"]} & set(self.opc.vigilados() + list(CRIPTO))
+            sims = {s for a in self.e["art"].values() if a["p"] or a.get("r") for s in a["sim"]} & set(self.opc.vigilados() + list(CRIPTO))
             total = len(self.e["art"])
         fuertes = [{"sim": CRIPTO.get(s, s), **self.para(s)} for s in sims]
+        mueve = [{"sim": s, "pct": x, **self.para(s)} for s in self.opc.vigilados() for x in [self.cambio(s)] if x is not None and abs(x) >= MUEVE]
         g = {}
         for o in self.opc.e["operaciones"] + self.acc.e["operaciones"]:
             if o.get("noticia"):
@@ -189,5 +243,5 @@ class Noticias:
                 x[0], x[1], x[2] = x[0] + 1, x[1] + (o["neto"] > 0), x[2] + o["neto"]
         return {"frena": self.e["frena"], "ok": self.ok, "error": self.error, "conectada": bool(self.opc.api), "leidas": total, "desde": min((a["t"] for a in self.e["art"].values()), default=None), "fallas": self.fallas,
                 "mias": [{"cuenta": c, "sim": s, "tipo": t if c == "opciones" else "acción", **self.para(s, t)} for c, s, t, _ in self._mias()],
-                "fuertes": sorted((x for x in fuertes if abs(x["puntos"]) >= LIMITE), key=lambda x: -abs(x["puntos"]))[:12], "mundo": self.mundo[:20],
+                "fuertes": sorted((x for x in fuertes if abs(x["puntos"]) >= LIMITE or x["op"] == "riesgo"), key=lambda x: (x["op"] != "riesgo", -abs(x["puntos"])))[:12], "mueve": sorted(mueve, key=lambda x: -abs(x["pct"])), "mundo": self.mundo[:20],
                 "medida": [{"op": k, "n": v[0], "ganadas": v[1], "neto": v[2]} for k, v in sorted(g.items())]}

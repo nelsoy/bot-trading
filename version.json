@@ -1,22 +1,24 @@
 {
- "version": "1.19.0",
+ "version": "1.20.0",
  "notas": [
-  "Opciones: nuevo ajuste de pérdida máxima por operación (viene apagado)",
-  "Pruebas: compara las reglas de opciones con y sin límite de 4 %, y muestra ganancia ÷ caída"
+  "Máquina del tiempo: cada compra lleva un pronóstico de 10,000 recorridos (solo anota)",
+  "Noticias: detecta suspensiones, emisiones de acciones, salidas de directivos, fusiones y otras noticias graves",
+  "Avisos cuando algo comprado se mueve 3 % o más"
  ],
  "archivos": {
-  "LEEME.txt": "5bb938a3361f898d36483214eb218eda34b057b4e460674b9dc1f8b29ff137dd",
-  "acciones.py": "913a4d10f318e224e50b81a64cde069d4a0c0e939f301e05d5ac9f43d854e36b",
+  "LEEME.txt": "ff0bad4ad06e7fbff7390ca399d35975618a96a0ba13bbfed0a12b585d18eba4",
+  "acciones.py": "d8f0d28d972b475cfd6b222980f5949023b8930d165a55609556ba6d49a4e2ec",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "4ca004ffd17b94d67edabf65d59cf29a8621bf256696bece43c535f861383d25",
   "apertura.py": "492feeb5f636eed46bb2ea6412e4fcf1c1ae81627d0be3a5bc4a55eb9afa86bb",
-  "avisos.py": "8a06223da2e8a86d182b44e1c6b731fb230861d30a7a0347dc65a8404f45c139",
-  "bot.py": "50bb99b34c56259740b071d1e41de69ea3c1e140bacb046002173cb7d2a15a6c",
+  "avisos.py": "02d1c58123db751981e7ea502ac7943b4049bfe9bc74b476a287c408c0ba6553",
+  "bot.py": "22bdbe5cb79f50a7a5305f4fe8289a17157fe4ab4bf8d93789e7ed611726b0b4",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
   "investigador.py": "d91160881d417885cead5e084b79c4c16460efbe957534ebe1fa051ad859a6e6",
+  "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
-  "noticias.py": "ca67fd22e4700e2c27ad2d9e29b19ee3fb11cb049fc60da48dc110b63dfe8103",
-  "opciones.py": "d2086e37caa9ca41f157518486fc10550ce45f66af8efcedfc7b1ac70e4aee36",
+  "noticias.py": "1116cc35dcd318669b7803529f6583ec8afe750864b9f405125a6c5c8dde7fab",
+  "opciones.py": "435f8feb821b90701a20c288915cd50dfca30a7352c471d8528510a8afb1e502",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "rango_ny.py": "2321b578e532302265a9a0fe56e2ab329519c9e2edf03686a278f3375a65192d",
   "resultados.py": "19c78a338ed9b434b804100493a93eea7f847eb8171737bd1e463cef5e0c3d01",
@@ -27,6 +29,6 @@
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "95e7367197720f72cdfc3715f15b66b3e611339a10fd956152f6780904b8a0a8"
+  "web/index.html": "0d0ebe91a5b9bc72f806d5aa54b0a9aadd8e210af029e22a986940d7404549c0"
  }
 }

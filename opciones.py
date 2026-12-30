@@ -2,7 +2,7 @@
 import csv, json, math, os, re, threading, time, traceback, urllib.error, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-import agresivo, trader
+import agresivo, maquina, trader
 
 DATOS = os.environ.get("BOT_ALPACA", "https://data.alpaca.markets")
 RELOJ = os.environ.get("BOT_ALPACA", "https://paper-api.alpaca.markets")
@@ -346,7 +346,7 @@ class Opciones:
                             else round(v, 4) if isinstance(v, float) else v for k, v in op.items()])
         except OSError:
             self.evento("No pude escribir operaciones_opciones.csv (¿está abierto en Excel?). El panel sí guardó la operación.")
-        op["razones"], op["noticia"], op["prima"] = p.get("razones"), p.get("noticia"), p.get("prima")
+        op["razones"], op["noticia"], op["prima"], op["maq"] = p.get("razones"), p.get("noticia"), p.get("prima"), p.get("maq")
 
     # ---- una vuelta ----
     def paso(self):
@@ -671,7 +671,7 @@ class Opciones:
             hoy = self._hoy() if self.reloj else str(date.today())
             pos = [{**p, **partes(k), "contrato": k, "nombre": self._nombre(k), "dias": dias(partes(k)["vence"], hoy), "vale": p["n"] * 100 * p["bid"], "resultado": self.resultados.proximo(partes(k)["sim"]) if self.resultados else None,
                     "neto": p["n"] * (100 * p["bid"] - com) - p["costo"] - p["com"]} for k, p in e["posiciones"].items()]
-            return {"conectada": bool(self.api), "medida": self._medida(), "resultados": self.resultados.resumen() if self.resultados else None, "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": {"agresivo": agresivo.DESC_OPC, "trader": agresivo.DESC_TRA}.get(e["cfg"]["perfil"], DESCRIPCION), "activo": e["activo"], "freno": e["freno"],
+            return {"conectada": bool(self.api), "medida": self._medida(), "maquina": maquina.medida(ops, lambda x: 100 * x["neto"] / x["costo"]), "resultados": self.resultados.resumen() if self.resultados else None, "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": {"agresivo": agresivo.DESC_OPC, "trader": agresivo.DESC_TRA}.get(e["cfg"]["perfil"], DESCRIPCION), "activo": e["activo"], "freno": e["freno"],
                     "valor": val, "efectivo": e["efectivo"], "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in pos),
                     "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "posiciones": pos, "operaciones": ops[-50:][::-1],
                     "curva": e["curva"][::paso] + [[time.time(), val]], "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error,
