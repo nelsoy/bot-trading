@@ -45,6 +45,11 @@ ACCIONES
 Compra acciones de las mismas empresas con dinero ficticio, en una tercera cuenta de 5,000.
 Usa la misma conexión de Alpaca. Abre "Acciones" y pulsa "Activar acciones".
 
+DAY TRADING
+Cuenta simulada aparte de 5,000 con QQQ. Mide el rango de 9:00 a 9:30 de Nueva York (8:00 a 8:30 en Texas)
+y entra una sola vez al día si el precio sale de ahí. Tiene stop y meta, y vende todo antes del cierre.
+El bot debe estar abierto antes de las 9:00 de Nueva York. Se pausa en la página Day trading.
+
 PRUEBAS
 La página Pruebas busca estrategias con precios históricos, aparte de tus tres cuentas.
 No compra nada ni cambia la estrategia que usa el bot.
