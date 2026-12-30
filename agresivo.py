@@ -32,6 +32,15 @@ DESC_ACC = ("Agresiva. Cada semana ordena 40 empresas grandes por lo que subiero
             "vende en el stop o bajo su mínimo de 10 días. No cuenta dividendos.")
 
 
+LIMITE = 4.0  # % de la cuenta que se acepta perder por operación en la comparación
+
+
+def parte_maxima(c):
+    """% de la cuenta que puede costar una compra de opciones. Con límite de pérdida, tocar el stop no debe costar más que ese límite (0 = sin límite)."""
+    p = c.get("perder_pct") or 0
+    return min(c["prima_pct"], p / c["stop_pct"] * 100) if p else c["prima_pct"]
+
+
 def fuerza(v):
     """Lo que subió en tres meses, o None si no tiene datos, baja o está bajo su media de 50."""
     if len(v) <= MESES:
@@ -92,9 +101,9 @@ def rotacion(series, plazas=4, k=3.0, costo=0.0005):
     return out
 
 
-def con_opciones(series, perfil, mitad=0.015, prima=1.1, spy=None):
+def con_opciones(series, perfil, mitad=0.015, prima=1.1, spy=None, perder=0, cabe=None, capital=5000):
     """Estimación: no hay precios viejos de opciones gratis, así que se calculan con Black-Scholes y la volatilidad de la acción más un 10 %, y 1.5 % de margen por lado."""
-    r, c = REGLA[perfil], AJUSTES["opciones"][perfil]
+    r, c = REGLA[perfil], {**AJUSTES["opciones"][perfil], "perder_pct": perder}
     fechas = sorted({b[5] for v in series.values() for b in v})
     idx = {s: {b[5]: i for i, b in enumerate(v)} for s, v in series.items()}
     efe, pos, out, val0, ops, pend = 1.0, {}, [], 1.0, [], []
@@ -112,7 +121,9 @@ def con_opciones(series, perfil, mitad=0.015, prima=1.1, spy=None):
             T = r["dias"][2] / 365
             z = NormalDist().inv_cdf(r["delta"][2]) * (1 if t == "call" else -1)
             K = S * math.exp((0.04 + iv * iv / 2) * T - z * iv * math.sqrt(T))
-            v, usd = opciones._bs(S, K, T, iv, t)[0], min(val * c["prima_pct"] / 100 * ev.get("parte", 1), efe)
+            v, usd = opciones._bs(S, K, T, iv, t)[0], min(val * parte_maxima(c) / 100 * ev.get("parte", 1), efe)
+            if cabe is not None and d >= fechas[-min(500, len(fechas))]:  # en la cuenta no se compran fracciones de contrato
+                cabe.append(v * (1 + mitad) * 100 + 0.65 <= capital * parte_maxima(c) / 100)
             if v > 0.05 and usd > 0:
                 pos[s] = {"q": usd / (v * (1 + mitad) + 0.0065), "e": v * (1 + mitad), "v": v, "K": K, "iv": iv, "vence": hoy + r["dias"][2], "t": t, "usd": usd, "vela": ev.get("vela"), "meta": ev.get("meta", c["meta_pct"]), "giro": ev.get("giro", r["giro"])}
                 efe -= usd
@@ -146,7 +157,7 @@ def con_opciones(series, perfil, mitad=0.015, prima=1.1, spy=None):
 
 def medir(etf, lista):
     """Filas para el panel: 70 % antiguo y 30 % reciente."""
-    filas, velas, spy = [], [], etf.get("SPY")
+    filas, velas, spy, cabe = [], [], etf.get("SPY"), {}
     for nom, ser in (("11 fondos de bolsa", etf), ("40 empresas de hoy (inflado)", lista)):
         ser = {s: v for s, v in ser.items() if len(v) > 300}
         base = {}
@@ -154,8 +165,11 @@ def medir(etf, lista):
             for a, b in zip(v, v[1:]):
                 base.setdefault(b[5], []).append(b[4] / a[4] - 1)
         tra, ops = con_opciones(ser, "trader", spy=spy)
+        cabe = {"agresivo": [], "trader": []}  # queda el de las 40 empresas, que son las que vigila el bot
+        lim = f", límite de {LIMITE:g} % (estimado)"
         casos = [("Acciones, rotación agresiva", rotacion(ser)),
-                 ("Opciones agresivas (estimado)", con_opciones(ser, "agresivo")[0]), ("Opciones Trader (estimado)", tra), ("Opciones prudentes (estimado)", con_opciones(ser, "prudente")[0]),
+                 ("Opciones agresivas (estimado)", con_opciones(ser, "agresivo")[0]), ("Opciones agresivas" + lim, con_opciones(ser, "agresivo", perder=LIMITE, cabe=cabe["agresivo"])[0]),
+                 ("Opciones Trader (estimado)", tra), ("Opciones Trader" + lim, con_opciones(ser, "trader", spy=spy, perder=LIMITE, cabe=cabe["trader"])[0]), ("Opciones prudentes (estimado)", con_opciones(ser, "prudente")[0]),
                  ("Comprar y mantener", [(d, sum(x) / len(x)) for d, x in sorted(base.items())])]
         for t, r in casos:
             r = r[70:]
@@ -167,4 +181,4 @@ def medir(etf, lista):
         m = sum(x) / len(x)
         velas.append({"vela": k, "n": len(x), "aciertos": 100 * sum(q > 0 for q in x) / len(x), "media": 100 * m,
                       "error": 100 * math.sqrt(sum((q - m) ** 2 for q in x)) / len(x)})
-    return filas, sorted(velas, key=lambda q: -q["media"])
+    return filas, sorted(velas, key=lambda q: -q["media"]), {k: 100 * sum(x) / len(x) for k, x in cabe.items() if x}

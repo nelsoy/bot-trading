@@ -7,9 +7,9 @@ import agresivo, trader
 DATOS = os.environ.get("BOT_ALPACA", "https://data.alpaca.markets")
 RELOJ = os.environ.get("BOT_ALPACA", "https://paper-api.alpaca.markets")
 POR_DEFECTO = {"perfil": "prudente", "simbolos": ["SPY", "AAPL", "MSFT", "NVDA"], "capital": 5000.0, "prima_pct": 20.0, "max_abiertas": 3.0, "stop_pct": 50.0,
-               "meta_pct": 100.0, "salir_dias": 21.0, "comision": 0.65, "caida_max_pct": 25.0}
+               "meta_pct": 100.0, "salir_dias": 21.0, "comision": 0.65, "caida_max_pct": 25.0, "perder_pct": 0.0}
 RANGOS = {"capital": (500, 1e6), "prima_pct": (2, 50), "max_abiertas": (1, 8), "stop_pct": (10, 90), "meta_pct": (10, 500),
-          "salir_dias": (1, 28), "comision": (0, 5), "caida_max_pct": (5, 60)}
+          "salir_dias": (1, 28), "comision": (0, 5), "caida_max_pct": (5, 60), "perder_pct": (0, 20)}
 DESCRIPCION = ("Compra una call cuando la acción cierra sobre su máximo de 20 días y su media de 50, y una put cuando cierra bajo su mínimo "
                "de 20 días y su media de 50. Busca contratos que venzan en unos 45 días. Vende al llegar al stop o a la meta, si la acción "
                "gira (extremo de 10 días en contra) o cuando quedan pocos días.")
@@ -307,7 +307,8 @@ class Opciones:
         return mejor
 
     def _presupuesto(self):
-        return min(self.valor() * self.e["cfg"]["prima_pct"] / 100, self.e["efectivo"])
+        c = self.e["cfg"]
+        return min(self.valor() * agresivo.parte_maxima(c) / 100, self.e["efectivo"])
 
     def _comprar(self, k, motivo, ev=None):
         e, com = self.e, self.e["cfg"]["comision"]

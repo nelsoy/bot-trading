@@ -63,6 +63,10 @@ Para recibirlos en Windows, pulsa 'Avisarme también en Windows' y deja el panel
 REGLA TRADER
 Solo en Opciones. La vela del día decide el plan y exige 4 de 5 confirmaciones.
 
+LÍMITE DE PÉRDIDA POR OPERACIÓN
+En Opciones, Ajustes, Riesgo. Achica cada compra para que tocar el stop no cueste más de ese % de la cuenta.
+Viene en 0, que es sin límite. Un salto de precio de un día a otro puede costar más.
+
 RESULTADOS Y PRIMAS
 El bot lee en Nasdaq qué día publica resultados cada empresa. No compra opciones por su cuenta
 si faltan 7 días o menos. No vende las que ya tienes: solo muestra la fecha.
