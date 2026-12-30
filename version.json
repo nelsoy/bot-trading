@@ -1,5 +1,5 @@
 {
- "version": "1.21.0",
+ "version": "1.21.1",
  "notas": [
   "Cuenta nueva de day trading simulado en QQQ: rango de 9:00 a 9:30, una entrada al día y todo cerrado antes de las 4:00 p. m. de Nueva York",
   "Al cerrar, compara lo que hizo en vivo con lo que daría la prueba"
@@ -29,6 +29,6 @@
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "6f7297a98d763b9022834ce4011534e41976dc44c5721099daccf3d1a52a6f3a"
+  "web/index.html": "7414f030fb3c3687b2252a44a77a82608f06e28991daab2f335287b17d7be359"
  }
 }
