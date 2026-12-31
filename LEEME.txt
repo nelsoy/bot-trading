@@ -51,6 +51,11 @@ y a las 9:47 (8:47 en Texas) entra si el precio está fuera del rango, o espera 
 Espera a esa hora porque los precios gratis completos llegan con 15 minutos de retraso. Tiene stop y meta, y vende
 todo antes del cierre. El bot debe estar abierto antes de las 9:47 de Nueva York. Se pausa en la página Day trading.
 
+SCALPING
+Nueve variantes en papel con QQQ y SPY, cada una con su cuenta de 1,000 simulados, aparte de las demás. Una es el control:
+la regla de Day trading. Las otras solo se marcan como aprobadas si pasan de 100 operaciones, ganan después de costos y superan
+al control, tanto en años pasados como en vivo. Se pausa en la página Scalping.
+
 PRUEBAS
 La página Pruebas busca estrategias con precios históricos, aparte de tus tres cuentas.
 No compra nada ni cambia la estrategia que usa el bot.

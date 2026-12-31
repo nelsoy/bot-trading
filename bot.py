@@ -32,11 +32,12 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, avisos, Acciones, DayTrading, Investigador, Maquina, Noticias, Opciones, Resultados, Simulador, Telefono
+    global actualizar, avisos, Acciones, DayTrading, Escalper, Investigador, Maquina, Noticias, Opciones, Resultados, Simulador, Telefono
     import actualizar
     import avisos
     from acciones import Acciones
     from daytrading import DayTrading
+    from escalper import Escalper
     from investigador import Investigador
     from maquina import Maquina
     from noticias import Noticias
@@ -96,7 +97,7 @@ class Panel(BaseHTTPRequestHandler):
             return self._enviar(200, pagina.encode(), "text/html; charset=utf-8")
         if self.path == "/api/estado" and self._permitido():
             c, o, a = SIM.estado(), OPC.estado(), ACC.estado()
-            return self._enviar(200, {**c, "op": o, "ac": a, "dt": DAY.estado(), "avisos": avisos.juntar(c, o, a, c["cfg"], NOT.alertas() + DAY.avisos()), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
+            return self._enviar(200, {**c, "op": o, "ac": a, "dt": DAY.estado(), "sc": ESC.estado(), "avisos": avisos.juntar(c, o, a, c["cfg"], NOT.alertas() + DAY.avisos()), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
         if self.path.startswith("/api/grafico?") and self._permitido():
             q = parse_qs(urlsplit(self.path).query)
             try:
@@ -110,9 +111,9 @@ class Panel(BaseHTTPRequestHandler):
                 return self._enviar(200, ACC.grafico(sim) if "acciones" in u.path else OPC.grafico(sim) if u.path.endswith("grafico") else OPC.contratos(sim))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
-        if self.path == "/api/day/grafico" and self._permitido():
+        if self.path in ("/api/day/grafico", "/api/scalping/grafico") and self._permitido():
             try:
-                return self._enviar(200, DAY.grafico())
+                return self._enviar(200, ESC.grafico() if "scalping" in self.path else DAY.grafico())
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
         if self.path == "/api/noticias" and self._permitido():
@@ -155,6 +156,8 @@ class Panel(BaseHTTPRequestHandler):
                 ACC.accion(d["accion"], d)
             elif str(d.get("accion")).startswith("dt_"):
                 DAY.accion(d["accion"], d)
+            elif str(d.get("accion")).startswith("sc_"):
+                ESC.accion(d["accion"])
             else:
                 SIM.accion(d.get("accion"), d)
             self._enviar(200, {"ok": True})
@@ -195,6 +198,8 @@ if __name__ == "__main__":
     threading.Thread(target=RES.ciclo, daemon=True).start()
     DAY = insistir(lambda: DayTrading(os.path.join(AQUI, "datos_bot"), OPC))
     threading.Thread(target=DAY.ciclo, daemon=True).start()
+    ESC = insistir(lambda: Escalper(os.path.join(AQUI, "datos_bot"), OPC, DAY))
+    threading.Thread(target=ESC.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()
     threading.Thread(target=Maquina(OPC, ACC).ciclo, daemon=True).start()
     threading.Thread(target=SIM.vigilar_version, daemon=True).start()
@@ -203,6 +208,7 @@ if __name__ == "__main__":
     insistir(OPC.estado)
     insistir(ACC.estado)
     insistir(DAY.estado)
+    insistir(ESC.estado)
     insistir(SIM.estado)  # si la versión nueva está rota, falla aquí y el lanzador vuelve a la anterior
 
     def _pagina():
