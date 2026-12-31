@@ -110,6 +110,11 @@ class Panel(BaseHTTPRequestHandler):
                 return self._enviar(200, ACC.grafico(sim) if "acciones" in u.path else OPC.grafico(sim) if u.path.endswith("grafico") else OPC.contratos(sim))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
+        if self.path == "/api/day/grafico" and self._permitido():
+            try:
+                return self._enviar(200, DAY.grafico())
+            except Exception as x:
+                return self._enviar(503, {"error": str(x)})
         if self.path == "/api/noticias" and self._permitido():
             return self._enviar(200, NOT.resumen())
         if self.path.startswith("/api/pruebas") and self._permitido():

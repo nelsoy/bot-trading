@@ -63,11 +63,28 @@ def dia(v, version, medida, promedia, costo=COSTO):
     return sum(sal - p - costo * (abs(p) + abs(sal)) for p in partes) / riesgo
 
 
+TARDE = 587  # 9:47: cuando el plan gratis ya entrega el rango completo de todas las bolsas
+DEL_BOT = {"punto": "Entra en cuanto rompe, desde las 9:30", "sigue": "Mira a las 9:47 y entra aunque ya haya roto", "salta": "Mira a las 9:47 y descarta el día si ya había roto"}
+
+
+def dia_bot(v, caso, costo=COSTO):
+    """La regla de la cuenta de day trading (versión 2 en porcentaje, una entrada) con lo que se puede saber a cada hora."""
+    if caso != "punto":
+        pre = [b for b in v if b[0] < 570]
+        if caso == "salta" and len(pre) >= 20:
+            alto, bajo = max(min(b[2], max(b[1], b[4]) * 1.0015) for b in pre), min(max(b[3], min(b[1], b[4]) * 0.9985) for b in pre)
+            if any(b[2] > alto or b[3] < bajo for b in v if 570 <= b[0] < TARDE):
+                return None
+        v = [b for b in v if not 570 <= b[0] < TARDE]
+    return dia(v, 2, "porcentaje", False, costo)
+
+
 def correr(api, avance):
     fin = datetime.now(timezone.utc) - timedelta(minutes=20)
     ini = datetime.fromisoformat(DESDE + "T00:00:00+00:00")
     casos = [(v, m, p, c) for v in VERSIONES for m in ("puntos", "porcentaje") for p in (True, False) for c in (COSTO, 0)]
     res, cierres, pag, hoy, buf = {c: [] for c in casos}, [], None, None, []
+    bot = {(k, c): [] for k in DEL_BOT for c in (COSTO, 0)}
 
     def cerrar():
         ses = [b for b in buf if b[0] >= 570]
@@ -77,6 +94,10 @@ def correr(api, avance):
             x = dia(buf, *c)
             if x is not None:
                 res[c].append((hoy, x))
+        for k in bot:
+            x = dia_bot(buf, *k)
+            if x is not None:
+                bot[k].append((hoy, x))
         time.sleep(0.005)
     while True:
         d = api.pedir(opciones.DATOS, "/v2/stocks/bars", symbols="QQQ", timeframe="1Min", start=ini.strftime("%Y-%m-%dT%H:%M:%SZ"), end=fin.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -110,4 +131,5 @@ def correr(api, avance):
             pico = max(pico, q)
             caida = max(caida, 1 - q / pico)
         man[k] = {"pct": (y[-1] / y[0] - 1) * 100, "caida_pct": caida * 100} if y else None
-    return {"t": time.time(), "filas": filas, "mantener": man, "desde": cierres[0][0], "hasta": cierres[-1][0]}
+    fb = [{"caso": DEL_BOT[k], "costos": c > 0, "antes": resumen([q for f, q in x if f < VIDEO]), "video": resumen([q for f, q in x if f >= VIDEO])} for (k, c), x in bot.items()]
+    return {"t": time.time(), "filas": filas, "bot": fb, "mantener": man, "desde": cierres[0][0], "hasta": cierres[-1][0]}

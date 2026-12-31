@@ -22,6 +22,7 @@ class DayTrading:
         self.carpeta, self.archivo, self.opc = carpeta, os.path.join(carpeta, "daytrading.json"), opc
         self.lock, self.error, self.ok, self.precio = threading.RLock(), None, None, None
         self.reloj, self.reloj_t, self.despertar = None, 0, threading.Event()
+        self.g, self.g_lock = {}, threading.Lock()
         try:
             with open(self.archivo, encoding="utf-8") as f:
                 self.e = {**self._nuevo(CAPITAL), **json.load(f)}
@@ -286,6 +287,47 @@ class DayTrading:
             self.despertar.clear()
 
     # ---- panel ----
+    def grafico(self):
+        """Velas de 1 minuto de hoy, o de la última sesión. Lo reciente sale de los precios gratis; lo de hace más de 17 minutos, de todas las bolsas."""
+        if not self.opc.api:
+            raise ValueError("conecta Alpaca en Opciones")
+        with self.g_lock:
+            self._reloj()
+            (hoy, m), g, ahora = self._ahora(), self.g, time.time()
+            x = self._mirar() if self.reloj["is_open"] or 540 <= m < ABRE and self.reloj["next_open"][:10] == hoy else None
+            for i in range(8):
+                f = (date.fromisoformat(hoy) - timedelta(days=i)).isoformat()
+                if date.fromisoformat(f).weekday() > 4 or not i and m < 540:
+                    continue
+                if g.get("f") != f:
+                    g = {"f": f, "todas": [], "gratis": [], "t1": 0, "t2": 0}
+                fin = min(960, int(m) - 17) if not i else 960
+                if ahora - g["t1"] > (60 if not i else 1e9) and fin > 540:
+                    g["todas"], g["t1"] = self._barras(f, 540, fin, "sip"), ahora
+                ult = g["todas"][-1][0] if g["todas"] else 539
+                if not i and ult < 959 and ahora - g["t2"] > 15:
+                    g["gratis"], g["t2"] = self._barras(f, ult + 1, min(960, int(m) + 1), "iex"), ahora
+                v = [list(b) for b in g["todas"]] + [list(b) for b in g["gratis"] if b[0] > ult]
+                if not i and x and 540 <= m < 960:
+                    if v and v[-1][0] == int(m):
+                        v[-1][2], v[-1][3], v[-1][4] = max(v[-1][2], x), min(v[-1][3], x), x
+                    else:
+                        v.append([int(m), x, x, x, x])
+                if v:
+                    break
+            else:
+                raise ValueError("todavía no hay precios")
+            self.g = g
+        t0 = datetime.fromisoformat(f + "T00:00:00+00:00").timestamp() + 60 * (240 if _verano(date.fromisoformat(f)) else 300)
+        with self.lock:
+            d, p, pre = self.e["dia"] or {}, self.e["pos"], [b for b in v if b[0] < ABRE]
+            r = (d["alto"], d["bajo"]) if d.get("f") == f and d.get("alto") else self._limites(pre) if len(pre) >= MINIMO and v[-1][0] >= ABRE else None
+            marcas = [y for o in self.e["operaciones"] if o["f"] == f for y in ([o["entrada"], "e", o["lado"]], [o["salida"], "s", o["lado"]])]
+            if p and p["f"] == f:
+                marcas.append([p["t"], "e", p["lado"]])
+            return {"f": f, "hoy": f == hoy, "vivo": bool(x) and f == hoy, "velas": [[t0 + 60 * b[0], *b[1:]] for b in v], "alto": r and r[0], "bajo": r and r[1], "abre": t0 + 60 * ABRE, "marcas": marcas,
+                    "pos": {k: p[k] for k in ("precio", "stop", "meta", "lado")} if p and p["f"] == f else None}
+
     def accion(self, a, d):
         with self.lock:
             e = self.e
