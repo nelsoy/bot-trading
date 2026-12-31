@@ -1,22 +1,19 @@
 {
- "version": "1.23.0",
+ "version": "1.24.0",
  "notas": [
-  "Day trading: gráfico de QQQ minuto a minuto, con el rango, las entradas y las salidas",
-  "Pruebas, Bolsa: compara entrar a las 9:30 con esperar a las 9:47, cuando los precios gratis ya están completos",
-  "Pruebas: comprueba solo que cada cuenta vende cuando debe",
-  "Opciones: muestra las 40 empresas que vigila y el filtro de resultados usa los registros de la SEC",
-  "Pruebas, Bolsa: zona de ruido con VWAP; finalistas con operaciones y aciertos"
+  "Day trading: decide a las 8:47 de Texas, cuando el rango ya está completo con los precios gratis",
+  "Opciones, Ajustes: casilla para tu correo de contacto con la SEC, que activa el filtro de resultados"
  ],
  "archivos": {
-  "LEEME.txt": "9610aba168e643a5de0d83c285a75c73279e92f7d7864c34c962c81b325c5156",
+  "LEEME.txt": "2dd276dd454dd8124bbca17cd2b6d8bdb427ad4d298293ce94a99e2203b3c44b",
   "acciones.py": "d8f0d28d972b475cfd6b222980f5949023b8930d165a55609556ba6d49a4e2ec",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "4ca004ffd17b94d67edabf65d59cf29a8621bf256696bece43c535f861383d25",
   "apertura.py": "492feeb5f636eed46bb2ea6412e4fcf1c1ae81627d0be3a5bc4a55eb9afa86bb",
   "avisos.py": "02d1c58123db751981e7ea502ac7943b4049bfe9bc74b476a287c408c0ba6553",
-  "bot.py": "287d344084b209fd86238cab6eb30ccff4af69dabb4305563248104a1a71bb91",
+  "bot.py": "f89bdc12391db465be9f6138cf9fbc0a6125e0735f4c7824cf7cb6e42a42f580",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
-  "daytrading.py": "667896aa000721f32483437638c31021ac5498d5d72bcda13b0373e57a43daa0",
+  "daytrading.py": "24ac1e9bedd48c2993ebc9edcc3a36cbb0ffd522cacb214b82ee329a9adc8bed",
   "investigador.py": "913fef01a66d8dfcb74126a1530ebf4cfaefdc4960b73a10c582ed497e11725a",
   "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
@@ -24,7 +21,7 @@
   "opciones.py": "7a6efac2c65f0559280413ce17340647e7b59f6c5e230dc3d4f3ddb60c8b6878",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "rango_ny.py": "4e1ab1bebcb90bc1d670a6cb22260ca939b96e93a2e4ab57577c233f7d857e95",
-  "resultados.py": "33bbccbde2452f516eeafa5006d0eaf5fad2add5ebaecf50c7cf8afb52fc326c",
+  "resultados.py": "6481811aeeb7796841d6deb038e2592462be6cecdf1e525d11c23cdccefc74e4",
   "ruido.py": "9c8516d8e083d712fe515350a441991518b9549d36cfa4dfb49870e73bba776e",
   "salidas.py": "0e2cda3ab7fea9d5811328740f0c574c31024203b38d895c15de61cccf1ed558",
   "scalping.py": "7cb4a4dadb33b44ce36b19b931a01d8dda66f0565191717eee86add8ecb04485",
@@ -34,6 +31,6 @@
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "d3882e092e0d4d2e1e5d9010873219cd7afd84fe775d943a667db2f312244653"
+  "web/index.html": "b86910cfa8c7e935c507bea69ebe9b119a159543f96ed33d2b284cb0a57cdb6d"
  }
 }

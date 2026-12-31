@@ -1,7 +1,7 @@
 """Day trading SIMULADO en su propia cuenta: ruptura del rango de 9:00 a 9:30 en QQQ. Lee precios de Alpaca; no envía órdenes.
 
-Usa la misma regla que se mide en Pruebas (rango_ny, versión 2 en porcentaje y con una sola entrada): entra cuando el precio sale del rango,
-stop de 0.45 % o el ancho del rango si es mayor, meta de 5 veces el stop, y todo vendido a las 15:55 de Nueva York. Una entrada al día."""
+Usa la misma regla que se mide en Pruebas (rango_ny.dia_bot, caso "sigue"): mira a las 9:47, cuando el plan gratis ya entrega el rango completo.
+Entra si el precio está fuera del rango o en cuanto salga, con stop de 0.45 % o el ancho del rango si es mayor, meta de 5 veces el stop, y todo vendido a las 15:55 de Nueva York. Una entrada al día."""
 import csv, json, os, threading, time, traceback
 from datetime import date, datetime, timedelta, timezone
 
@@ -9,7 +9,7 @@ import avisos, opciones, rango_ny
 from apertura import _verano
 
 SIM, COSTO, META, RIESGO, CAIDA, CAPITAL = "QQQ", rango_ny.COSTO, rango_ny.META, 1.0, 15.0, 5000.0
-ABRE, ULTIMA, SALIDA, HUECO, MINIMO, VIVO = 570, 900, 955, 2.0, 20, 15  # VIVO: minutos que bastan con los precios gratis; minutos de Nueva York; HUECO: lo máximo que puede pasar sin mirar el precio
+ABRE, MIRA, ULTIMA, SALIDA, HUECO, MINIMO = 570, rango_ny.TARDE, 900, 955, 2.0, 20  # minutos de Nueva York; HUECO: lo máximo que puede pasar sin mirar el precio
 LADO = {1: "al alza", -1: "a la baja"}
 
 
@@ -31,7 +31,7 @@ class DayTrading:
 
     @staticmethod
     def _nuevo(capital):
-        return {"capital": capital, "activo": True, "saldo": capital, "pico": capital, "freno": False, "pos": None, "operaciones": [], "curva": [], "eventos": [], "dia": None, "compara": [], "cobertura": None}
+        return {"capital": capital, "activo": True, "saldo": capital, "pico": capital, "freno": False, "pos": None, "operaciones": [], "curva": [], "eventos": [], "dia": None, "compara": []}
 
     def guardar(self):
         with open(self.archivo + ".tmp", "w", encoding="utf-8") as f:
@@ -97,22 +97,14 @@ class DayTrading:
         return max(min(x[2], max(x[1], x[4]) * 1.0015) for x in b), min(max(x[3], min(x[1], x[4]) * 0.9985) for x in b)
 
     def _rango(self, d, m):
-        """Primero con los precios en vivo gratis; desde las 9:46, con los de todas las bolsas."""
-        if d["fuente"] == "todas" or d["fuente"] and m < ABRE + 16 or m - d.get("pide", 0) < 1:
+        """El rango con los precios de todas las bolsas, que el plan gratis entrega con 15 minutos de retraso."""
+        if d["fuente"] or m - d.get("pide", 0) < 0.5:
             return
         d["pide"] = m
-        if m >= ABRE + 16.5:
-            b = self._barras(d["f"], 540, ABRE, "sip")
-            if len(b) >= MINIMO:
-                d.update(fuente="todas", visto=None)  # al cambiar los límites se vuelve a comprobar que no se hayan roto antes
-                d["alto"], d["bajo"] = self._limites(b)
-        elif not d["fuente"]:
-            v = {x[0]: x for x in self._barras(d["f"], 540, ABRE, "iex")}
-            for k, (o, h, l, c) in d["muestras"].items():
-                v.setdefault(int(k), (int(k), o, h, l, c))
-            if len(v) >= VIVO:
-                d.update(fuente="parcial")
-                d["alto"], d["bajo"] = self._limites(list(v.values()))
+        b = self._barras(d["f"], 540, ABRE, "sip")
+        if len(b) >= MINIMO:
+            d["fuente"] = "todas"
+            d["alto"], d["bajo"] = self._limites(b)
 
     # ---- cuenta ----
     def _bruto(self, p, x):
@@ -186,24 +178,9 @@ class DayTrading:
     def _comparar(self, d):
         """Qué habría dado la prueba ese mismo día, con los precios de todas las bolsas."""
         d["comparado"] = True
-        r = rango_ny.dia(self._barras(d["f"], 540, 960, "sip"), 2, "porcentaje", False)
+        r = rango_ny.dia_bot(self._barras(d["f"], 540, 960, "sip"), "sigue")
         op = next((o for o in self.e["operaciones"][::-1] if o["f"] == d["f"]), None)
         self.e["compara"] = (self.e["compara"] + [{"f": d["f"], "vivo": op and op["veces"], "prueba": r, "nota": d["nota"]}])[-250:]
-
-    def _cobertura(self, hoy, m):
-        """Cuánto se parecen los precios gratis en vivo a los de todas las bolsas entre las 9:00 y las 9:30 del último día."""
-        f = date.fromisoformat(hoy) - timedelta(days=0 if m >= ABRE + 17 else 1)
-        while f.weekday() > 4:
-            f -= timedelta(days=1)
-        f = f.isoformat()
-        if (self.e.get("cobertura") or {}).get("f") == f:
-            return
-        a, b = self._barras(f, 540, ABRE, "iex"), self._barras(f, 540, ABRE, "sip")
-        r = {"f": f, "gratis": len(a), "todas": len(b)}
-        if a and b:
-            x, y = self._limites(a), self._limites(b)
-            r.update(alto=(x[0] / y[0] - 1) * 100, bajo=(x[1] / y[1] - 1) * 100)
-        self.e["cobertura"] = r
 
     # ---- una vuelta ----
     def paso(self):
@@ -221,34 +198,25 @@ class DayTrading:
                     self._comparar(d)
                 except ValueError:
                     pass  # es solo una medición
-            if not e["pos"] and not 535 <= m < ABRE + 17:
-                try:
-                    self._cobertura(hoy, m)
-                except ValueError:
-                    pass
             if cierre is None:
                 self.ok, self.error = time.time(), None
                 self.guardar()
                 return 60
             if not d or d["f"] != hoy:
-                d = e["dia"] = {"f": hoy, "fuente": None, "alto": None, "bajo": None, "muestras": {}, "hecho": False, "visto": None, "nota": "Espera a que sean las 9:00 de Nueva York"}
+                d = e["dia"] = {"f": hoy, "fuente": None, "alto": None, "bajo": None, "hecho": False, "visto": None, "nota": "Espera a que sean las 9:00 de Nueva York"}
             d["cierre"] = cierre
             if not e["activo"] and not d["hecho"]:
                 d["nota"] = "En pausa"
-            if 540 <= m < ABRE:
-                x, k = self._mirar(), str(int(m))
-                if x:
-                    q = d["muestras"].setdefault(k, [x, x, x, x])
-                    q[1], q[2], q[3] = max(q[1], x), min(q[2], x), x
-                if e["activo"]:
-                    d["nota"] = "Midiendo el rango de 9:00 a 9:30"
-            elif ABRE <= m < cierre and not d["hecho"] and e["activo"] and not e["freno"]:
+            if 540 <= m < MIRA:
+                if e["activo"] and not d["hecho"]:
+                    d["nota"] = "Se está formando el rango de 9:00 a 9:30" if m < ABRE else "El rango ya se formó. A las 9:47 el bot lo mide con los precios de todas las bolsas y decide"
+            elif MIRA <= m < cierre and not d["hecho"] and e["activo"] and not e["freno"]:
                 self._buscar(d, m, cierre)
             elif m >= cierre and not d["hecho"]:
                 d.update(hecho=True, nota="La bolsa cerró sin entrada")
             self.guardar()
             self.ok, self.error = time.time(), None
-            atento = 538 <= m < cierre and (e["pos"] or not d["hecho"])
+            atento = MIRA - 2 <= m < cierre and (e["pos"] or not d["hecho"])
             return 5 if atento else 30
 
     def _buscar(self, d, m, cierre):
@@ -259,15 +227,15 @@ class DayTrading:
             return
         self._rango(d, m)
         if not d["fuente"]:
-            d["nota"] = "Pocos precios gratis para medir el rango. A las 9:46 lo mide con los de todas las bolsas"
+            d["nota"] = "Todavía no llegan los precios para medir el rango"
             return
         x = self._mirar()
         if not x:
             return
-        if m > ABRE + HUECO and (d["visto"] is None or m - d["visto"] > HUECO):  # no estaba mirando: ¿ya se rompió antes?
-            for t, _, h, l, _ in self._barras(d["f"], int(max(ABRE, d["visto"] or 0)), int(m) - 1, "iex"):
+        if m - (d["visto"] or MIRA + 3) > HUECO:  # no estaba mirando desde las 9:47: ¿ya salió del rango?
+            for t, _, h, l, _ in self._barras(d["f"], int(d["visto"] or MIRA), int(m) - 1, "iex"):
                 if h > d["alto"] or l < d["bajo"]:
-                    d.update(hecho=True, nota=f"El precio salió del rango a las {hora(t)}, antes de que el bot pudiera entrar. Hoy no opera")
+                    d.update(hecho=True, nota=f"El precio ya estaba fuera del rango a las {hora(t)} y el bot no estaba mirando. Hoy no opera")
                     return self.evento("Day trading: " + d["nota"])
         d["visto"], d["nota"] = m, "Espera a que el precio salga del rango"
         if x > d["alto"] or x < d["bajo"]:
@@ -381,5 +349,5 @@ class DayTrading:
             d = {k: v for k, v in (e["dia"] or {}).items() if k in ("f", "fuente", "alto", "bajo", "nota", "hecho")}
             return {"conectada": bool(self.opc.api), "activo": e["activo"], "freno": e["freno"], "capital": e["capital"], "valor": self.valor(), "caida": caida, "precio": self.precio,
                     "dia": d or None, "pos": {**p, "neto": self._bruto(p, p["ultimo"])} if p else None, "operaciones": ops[-50:][::-1], "n": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops),
-                    "curva": e["curva"], "eventos": e["eventos"][:10], "compara": e["compara"][-30:][::-1], "cobertura": e["cobertura"], "minimo": VIVO, "error": self.error, "ok": self.ok,
+                    "curva": e["curva"], "eventos": e["eventos"][:10], "compara": e["compara"][-30:][::-1], "error": self.error, "ok": self.ok,
                     "abierto": bool(self.reloj and self.reloj["is_open"]), "abre": self.reloj and self.reloj["next_open"]}

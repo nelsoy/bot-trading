@@ -47,8 +47,9 @@ Usa la misma conexión de Alpaca. Abre "Acciones" y pulsa "Activar acciones".
 
 DAY TRADING
 Cuenta simulada aparte de 5,000 con QQQ. Mide el rango de 9:00 a 9:30 de Nueva York (8:00 a 8:30 en Texas)
-y entra una sola vez al día si el precio sale de ahí. Tiene stop y meta, y vende todo antes del cierre.
-El bot debe estar abierto antes de las 9:00 de Nueva York. Se pausa en la página Day trading.
+y a las 9:47 (8:47 en Texas) entra si el precio está fuera del rango, o espera a que salga. Una sola vez al día.
+Espera a esa hora porque los precios gratis completos llegan con 15 minutos de retraso. Tiene stop y meta, y vende
+todo antes del cierre. El bot debe estar abierto antes de las 9:47 de Nueva York. Se pausa en la página Day trading.
 
 PRUEBAS
 La página Pruebas busca estrategias con precios históricos, aparte de tus tres cuentas.
@@ -74,6 +75,7 @@ Viene en 0, que es sin límite. Un salto de precio de un día a otro puede costa
 
 RESULTADOS Y PRIMAS
 El bot estima cuándo publica resultados cada empresa con los registros públicos de la SEC del año anterior.
+La SEC pide un correo de contacto: escríbelo en Opciones, Ajustes. Se guarda solo en esta PC.
 Desde dos semanas antes de esa fecha y hasta que publique, no compra opciones de esa empresa por su cuenta.
 No vende las que ya tienes: solo muestra la fecha.
 En cada compra anota si la prima estaba barata, normal o cara, para medir si eso importa.

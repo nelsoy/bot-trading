@@ -143,7 +143,10 @@ class Panel(BaseHTTPRequestHandler):
             elif str(d.get("accion")).startswith("op_"):
                 if self._remoto() and d["accion"] in ("op_claves", "op_desconectar"):
                     raise ValueError("eso solo se cambia desde la PC")
-                OPC.accion(d["accion"], d)
+                if d["accion"] == "op_correo":
+                    RES.poner_correo(d.get("correo"))
+                else:
+                    OPC.accion(d["accion"], d)
             elif str(d.get("accion")).startswith("no_"):
                 NOT.accion(d["accion"])
             elif str(d.get("accion")).startswith("pr_"):
