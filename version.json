@@ -1,11 +1,11 @@
 {
- "version": "1.21.1",
+ "version": "1.22.0",
  "notas": [
-  "Cuenta nueva de day trading simulado en QQQ: rango de 9:00 a 9:30, una entrada al día y todo cerrado antes de las 4:00 p. m. de Nueva York",
-  "Al cerrar, compara lo que hizo en vivo con lo que daría la prueba"
+  "Opciones: el filtro de resultados usa ahora los registros de la SEC, porque Nasdaq bloqueaba al bot",
+  "Pruebas, Bolsa: zona de ruido con VWAP en QQQ y SPY desde 2019"
  ],
  "archivos": {
-  "LEEME.txt": "acc2164d09a8692d842d96815d0f9c1f4eca1df7033bfb46be64da371474da01",
+  "LEEME.txt": "9610aba168e643a5de0d83c285a75c73279e92f7d7864c34c962c81b325c5156",
   "acciones.py": "d8f0d28d972b475cfd6b222980f5949023b8930d165a55609556ba6d49a4e2ec",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "4ca004ffd17b94d67edabf65d59cf29a8621bf256696bece43c535f861383d25",
@@ -14,14 +14,15 @@
   "bot.py": "7256d069fe43560b4ba099a0c31c4a77466b6350cc99db4c2dd1619c5ed347d2",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
   "daytrading.py": "de031f5f6d79da2a1e06f962b0cc7dda3987de400412af6063bd53134312805f",
-  "investigador.py": "d91160881d417885cead5e084b79c4c16460efbe957534ebe1fa051ad859a6e6",
+  "investigador.py": "12b60e66beea75253771161096bfaf10cbc8a480ded6e9659b0f7d975d43134b",
   "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
   "noticias.py": "1116cc35dcd318669b7803529f6583ec8afe750864b9f405125a6c5c8dde7fab",
   "opciones.py": "435f8feb821b90701a20c288915cd50dfca30a7352c471d8528510a8afb1e502",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "rango_ny.py": "2321b578e532302265a9a0fe56e2ab329519c9e2edf03686a278f3375a65192d",
-  "resultados.py": "19c78a338ed9b434b804100493a93eea7f847eb8171737bd1e463cef5e0c3d01",
+  "resultados.py": "33bbccbde2452f516eeafa5006d0eaf5fad2add5ebaecf50c7cf8afb52fc326c",
+  "ruido.py": "9c8516d8e083d712fe515350a441991518b9549d36cfa4dfb49870e73bba776e",
   "scalping.py": "7cb4a4dadb33b44ce36b19b931a01d8dda66f0565191717eee86add8ecb04485",
   "simulador.py": "22784e115ac9828eab6a9890632fabd7539c3a6d118b54d362781cec2e18c6a6",
   "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
@@ -29,6 +30,6 @@
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
   "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "7414f030fb3c3687b2252a44a77a82608f06e28991daab2f335287b17d7be359"
+  "web/index.html": "438be0e00eafd742690eec1dcc2f31ef4f8321c3a8d18b921e2c2fd07ad3172f"
  }
 }

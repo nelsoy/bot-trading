@@ -73,8 +73,9 @@ En Opciones, Ajustes, Riesgo. Achica cada compra para que tocar el stop no cuest
 Viene en 0, que es sin límite. Un salto de precio de un día a otro puede costar más.
 
 RESULTADOS Y PRIMAS
-El bot lee en Nasdaq qué día publica resultados cada empresa. No compra opciones por su cuenta
-si faltan 7 días o menos. No vende las que ya tienes: solo muestra la fecha.
+El bot estima cuándo publica resultados cada empresa con los registros públicos de la SEC del año anterior.
+Desde dos semanas antes de esa fecha y hasta que publique, no compra opciones de esa empresa por su cuenta.
+No vende las que ya tienes: solo muestra la fecha.
 En cada compra anota si la prima estaba barata, normal o cara, para medir si eso importa.
 
 NOTICIAS

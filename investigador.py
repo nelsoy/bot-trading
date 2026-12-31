@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, apertura, datos, motor, rango_ny, torneo
+import agresivo, apertura, datos, motor, rango_ny, ruido, torneo
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -245,7 +245,7 @@ class Investigador:
     def __init__(self, carpeta, sim):
         self.carpeta, self.sim, self.archivo = carpeta, sim, os.path.join(carpeta, "pruebas.json")
         self.lock, self.m, self.error, self.estado_txt, self.cargado = threading.RLock(), {}, None, "Preparando", 0
-        self.aper, self.rango, self.api = {}, {}, lambda: None
+        self.aper, self.rango, self.rui, self.api = {}, {}, {}, lambda: None
         self.z, self.base, self.despertar = random.Random(), {}, threading.Event()
         self.e = {"buscando": True, "mercados": {}}
         try:
@@ -480,8 +480,26 @@ class Investigador:
             traceback.print_exc()
             self.rango = {"error": str(x)}
 
+    def _ruido(self):
+        try:
+            r = ruido.correr(self.api(), lambda x: self.rui.update(avance=min(1, x)))
+            with self.lock:
+                self.e["ruido"] = r
+            self.guardar()
+            self.rui = {}
+        except Exception as x:
+            traceback.print_exc()
+            self.rui = {"error": str(x)}
+
     # ---- panel ----
     def accion(self, a):
+        if a == "pr_ruido":
+            if not self.api():
+                raise ValueError("primero conecta Alpaca en Opciones")
+            if "avance" not in self.rui:
+                self.rui = {"avance": 0}
+                threading.Thread(target=self._ruido, daemon=True).start()
+            return
         if a == "pr_rango":
             if not self.api():
                 raise ValueError("primero conecta Alpaca en Opciones")
@@ -525,6 +543,7 @@ class Investigador:
             sel = sorted((x for x in P if x["compras"] >= 40), key=lambda x: -x["nota"]) if orden != "recientes" else sorted(P, key=lambda x: -x["t"])
             fin = M["finalistas"]
             out["rango"] = {**self.rango, "r": self.e.get("rango")} if k == "Bolsa" else None
+            out["ruido"] = {**self.rui, "r": self.e.get("ruido")} if k == "Bolsa" else None
             out["apertura"] = {**self.aper, "r": self.e.get("apertura")} if k == "Bolsa" else None
             out["agresivas"] = self.e.get("agresivas") if k == "Bolsa" else None
             out.update(k=k, ronda=M["ronda"], total=M["ronda"] * RONDA + M["en_ronda"], cortes=[c * 86400 for c in M["cortes"]], examenes=M["examenes"],
