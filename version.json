@@ -1,8 +1,9 @@
 {
- "version": "1.22.0",
+ "version": "1.22.1",
  "notas": [
   "Opciones: el filtro de resultados usa ahora los registros de la SEC, porque Nasdaq bloqueaba al bot",
-  "Pruebas, Bolsa: zona de ruido con VWAP en QQQ y SPY desde 2019"
+  "Pruebas, Bolsa: zona de ruido con VWAP en QQQ y SPY desde 2019",
+  "Day trading: mide el rango a tiempo aunque falten algunos minutos de precios gratis"
  ],
  "archivos": {
   "LEEME.txt": "9610aba168e643a5de0d83c285a75c73279e92f7d7864c34c962c81b325c5156",
@@ -13,7 +14,7 @@
   "avisos.py": "02d1c58123db751981e7ea502ac7943b4049bfe9bc74b476a287c408c0ba6553",
   "bot.py": "7256d069fe43560b4ba099a0c31c4a77466b6350cc99db4c2dd1619c5ed347d2",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
-  "daytrading.py": "de031f5f6d79da2a1e06f962b0cc7dda3987de400412af6063bd53134312805f",
+  "daytrading.py": "f324e438d577c59946a5dcd51d4f7f89faab77d7cbc593c7e18d6de932719c7a",
   "investigador.py": "12b60e66beea75253771161096bfaf10cbc8a480ded6e9659b0f7d975d43134b",
   "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",

@@ -9,7 +9,7 @@ import avisos, opciones, rango_ny
 from apertura import _verano
 
 SIM, COSTO, META, RIESGO, CAIDA, CAPITAL = "QQQ", rango_ny.COSTO, rango_ny.META, 1.0, 15.0, 5000.0
-ABRE, ULTIMA, SALIDA, HUECO, MINIMO = 570, 900, 955, 2.0, 20  # minutos de Nueva York; HUECO: lo máximo que puede pasar sin mirar el precio
+ABRE, ULTIMA, SALIDA, HUECO, MINIMO, VIVO = 570, 900, 955, 2.0, 20, 15  # VIVO: minutos que bastan con los precios gratis; minutos de Nueva York; HUECO: lo máximo que puede pasar sin mirar el precio
 LADO = {1: "al alza", -1: "a la baja"}
 
 
@@ -109,7 +109,7 @@ class DayTrading:
             v = {x[0]: x for x in self._barras(d["f"], 540, ABRE, "iex")}
             for k, (o, h, l, c) in d["muestras"].items():
                 v.setdefault(int(k), (int(k), o, h, l, c))
-            if len(v) >= MINIMO:
+            if len(v) >= VIVO:
                 d.update(fuente="parcial")
                 d["alto"], d["bajo"] = self._limites(list(v.values()))
 
@@ -339,5 +339,5 @@ class DayTrading:
             d = {k: v for k, v in (e["dia"] or {}).items() if k in ("f", "fuente", "alto", "bajo", "nota", "hecho")}
             return {"conectada": bool(self.opc.api), "activo": e["activo"], "freno": e["freno"], "capital": e["capital"], "valor": self.valor(), "caida": caida, "precio": self.precio,
                     "dia": d or None, "pos": {**p, "neto": self._bruto(p, p["ultimo"])} if p else None, "operaciones": ops[-50:][::-1], "n": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops),
-                    "curva": e["curva"], "eventos": e["eventos"][:10], "compara": e["compara"][-30:][::-1], "cobertura": e["cobertura"], "minimo": MINIMO, "error": self.error, "ok": self.ok,
+                    "curva": e["curva"], "eventos": e["eventos"][:10], "compara": e["compara"][-30:][::-1], "cobertura": e["cobertura"], "minimo": VIVO, "error": self.error, "ok": self.ok,
                     "abierto": bool(self.reloj and self.reloj["is_open"]), "abre": self.reloj and self.reloj["next_open"]}
