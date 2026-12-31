@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, apertura, datos, motor, rango_ny, ruido, torneo
+import agresivo, apertura, datos, motor, rango_ny, ruido, salidas, torneo
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -245,7 +245,7 @@ class Investigador:
     def __init__(self, carpeta, sim):
         self.carpeta, self.sim, self.archivo = carpeta, sim, os.path.join(carpeta, "pruebas.json")
         self.lock, self.m, self.error, self.estado_txt, self.cargado = threading.RLock(), {}, None, "Preparando", 0
-        self.aper, self.rango, self.rui, self.api = {}, {}, {}, lambda: None
+        self.aper, self.rango, self.rui, self.sal, self.api = {}, {}, {}, {}, lambda: None
         self.z, self.base, self.despertar = random.Random(), {}, threading.Event()
         self.e = {"buscando": True, "mercados": {}}
         try:
@@ -423,6 +423,9 @@ class Investigador:
     def _seguir(self, k, f, r=None):
         """Con precios posteriores al día en que se congeló: nadie pudo ajustarla para esto."""
         a = self.m[k]
+        if "ops" not in f:  # hasta donde se puede enseñar: el examen solo cuenta si lo hizo
+            o = a.operaciones(f["p"], 10 ** 9 if f["examen"] else self.e["mercados"][k]["cortes"][2], 0)
+            f["ops"] = {"n": o["n"], "aciertos": o["aciertos_pct"]}
         r = r or a.diario(f["p"])[0]
         z = [(x, b) for d, x, b in zip(a.fechas, r, self.base[k]["actual"]) if d > f["congelada"]]
         g = h = 1.0
@@ -432,6 +435,8 @@ class Investigador:
 
     def ciclo(self):
         time.sleep(20)
+        if (self.e.get("salidas") or {}).get("version") != self.sim.act["version"]:  # una vez por versión instalada
+            self.accion("pr_salidas")
         while True:
             try:
                 if not self.m or time.time() - self.cargado > 6 * 3600:
@@ -491,8 +496,24 @@ class Investigador:
             traceback.print_exc()
             self.rui = {"error": str(x)}
 
+    def _salidas(self):
+        try:
+            r = salidas.correr()
+            with self.lock:
+                self.e["salidas"] = {**r, "version": self.sim.act["version"]}
+            self.guardar()
+            self.sal = {}
+        except Exception as x:
+            traceback.print_exc()
+            self.sal = {"error": str(x)}
+
     # ---- panel ----
     def accion(self, a):
+        if a == "pr_salidas":
+            if not self.sal.get("corre"):
+                self.sal = {"corre": True}
+                threading.Thread(target=self._salidas, daemon=True).start()
+            return
         if a == "pr_ruido":
             if not self.api():
                 raise ValueError("primero conecta Alpaca en Opciones")
@@ -535,7 +556,7 @@ class Investigador:
     def resumen(self, k, orden):
         with self.lock:
             M = self.e["mercados"].get(k)
-            out = {"buscando": self.e["buscando"], "estado": self.estado_txt, "error": self.error, "mercados": list(self.e["mercados"]), "ronda_de": RONDA,
+            out = {"buscando": self.e["buscando"], "estado": self.estado_txt, "error": self.error, "mercados": list(self.e["mercados"]), "ronda_de": RONDA, "salidas": {**self.sal, "r": self.e.get("salidas")},
                    "avance": {q: v["en_ronda"] for q, v in self.e["mercados"].items()}}
             if not M:
                 return out

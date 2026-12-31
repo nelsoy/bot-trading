@@ -316,6 +316,8 @@ class Opciones:
         if n < 1:
             raise ValueError("no alcanza el dinero permitido por operación")
         costo = n * 100 * k["ask"]
+        if costo + n * com > e["efectivo"]:  # segunda barrera: _presupuesto ya lo limita
+            raise ValueError("no alcanza el efectivo")
         e["efectivo"] -= costo + n * com
         e["posiciones"][k["contrato"]] = {"n": n, "precio": k["ask"], "costo": costo, "com": n * com, "t": time.time(), "dia": self._hoy(),
                                           "bid": k["bid"], "ask": k["ask"], "tq": k["tq"], "delta": k["delta"], "accion": self.cot[k["sim"]], "motivo": motivo, "prima": k.get("prima")}
@@ -671,7 +673,7 @@ class Opciones:
             hoy = self._hoy() if self.reloj else str(date.today())
             pos = [{**p, **partes(k), "contrato": k, "nombre": self._nombre(k), "dias": dias(partes(k)["vence"], hoy), "vale": p["n"] * 100 * p["bid"], "resultado": self.resultados.proximo(partes(k)["sim"]) if self.resultados else None,
                     "neto": p["n"] * (100 * p["bid"] - com) - p["costo"] - p["com"]} for k, p in e["posiciones"].items()]
-            return {"conectada": bool(self.api), "medida": self._medida(), "maquina": maquina.medida(ops, lambda x: 100 * x["neto"] / x["costo"]), "resultados": self.resultados.resumen() if self.resultados else None, "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": {"agresivo": agresivo.DESC_OPC, "trader": agresivo.DESC_TRA}.get(e["cfg"]["perfil"], DESCRIPCION), "activo": e["activo"], "freno": e["freno"],
+            return {"conectada": bool(self.api), "vigila": agresivo.LISTA if e["cfg"]["perfil"] != "prudente" else None, "medida": self._medida(), "maquina": maquina.medida(ops, lambda x: 100 * x["neto"] / x["costo"]), "resultados": self.resultados.resumen() if self.resultados else None, "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": {"agresivo": agresivo.DESC_OPC, "trader": agresivo.DESC_TRA}.get(e["cfg"]["perfil"], DESCRIPCION), "activo": e["activo"], "freno": e["freno"],
                     "valor": val, "efectivo": e["efectivo"], "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in pos),
                     "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "posiciones": pos, "operaciones": ops[-50:][::-1],
                     "curva": e["curva"][::paso] + [[time.time(), val]], "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error,
