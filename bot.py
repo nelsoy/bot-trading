@@ -111,9 +111,14 @@ class Panel(BaseHTTPRequestHandler):
                 return self._enviar(200, ACC.grafico(sim) if "acciones" in u.path else OPC.grafico(sim) if u.path.endswith("grafico") else OPC.contratos(sim))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
-        if self.path in ("/api/day/grafico", "/api/scalping/grafico") and self._permitido():
+        if self.path.startswith(("/api/day/grafico", "/api/scalping/")) and self._permitido():
+            u = urlsplit(self.path)
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
             try:
-                return self._enviar(200, ESC.grafico() if "scalping" in self.path else DAY.grafico())
+                if "day" in u.path:
+                    return self._enviar(200, DAY.grafico())
+                return self._enviar(200, ESC.detalle(q.get("k", "control")) if u.path.endswith("detalle") else
+                                    ESC.grafico(q.get("k", "control"), q.get("sim", "QQQ"), q.get("dia", ""), int(q.get("mover", 0))))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
         if self.path == "/api/noticias" and self._permitido():

@@ -21,7 +21,10 @@ ESPACIO = {
     "triangulo": {"n": [15, 24, 36, 60], "sale": [10, 20, 30]},
     "macd": {"r": [8, 12, 19], "l": [21, 26, 39], "media": [50, 100, 200]},
     "bloque": {"k": [1.5, 2, 3, 4], "meta": [1.5, 2, 3], "media": [0, 50, 200]},
+    "meridian": {"n": [4, 6, 8, 12, 20], "ent": [0.5, 1, 1.5], "media": [0, 50, 100, 200], "stop": [0, 8, 12]},
+    "rotacion": {"n": [60, 90, 120, 180, 250], "top": [1, 2, 3, 4]},
 }
+SOLO = {"rotacion": "Bolsa"}  # familias que solo se prueban en un mercado
 COMUN = {"vol": [0, 15, 25, 40], "reg": [0, 1]}
 ACTUAL = {"Cripto": {"fam": "ruptura", "marco": "6h", "ent": 48, "sal": 24, "media": 200, "k": 3, "vol": 0, "reg": 0},
           "Bolsa": {"fam": "ruptura", "marco": "1d", "ent": 20, "sal": 10, "media": 50, "k": 3, "vol": 0, "reg": 0}}
@@ -30,7 +33,8 @@ SEMILLAS = [{"fam": "ruptura", "ent": 20, "sal": 10, "media": 0, "k": 2}, {"fam"
             {"fam": "cruce", "r": 50, "x": 4}, {"fam": "cruce", "r": 20, "x": 4}, {"fam": "supertrend", "n": 10, "k": 3}, {"fam": "impulso", "n": 250},
             {"fam": "impulso", "n": 90}, {"fam": "bandas", "n": 20, "k": 2}, {"fam": "rebote", "n": 2, "bajo": 10, "sale": 5, "media": 200},
             {"fam": "apreton", "n": 20, "kc": 1.5, "sale": 20}, {"fam": "bloque", "k": 2, "meta": 2, "media": 0},
-            {"fam": "hueco", "k": 1.2, "meta": 2, "media": 0}, {"fam": "triangulo", "n": 24, "sale": 20}, {"fam": "macd", "r": 12, "l": 26, "media": 200}]
+            {"fam": "hueco", "k": 1.2, "meta": 2, "media": 0}, {"fam": "triangulo", "n": 24, "sale": 20}, {"fam": "macd", "r": 12, "l": 26, "media": 200},
+            {"fam": "meridian", "n": 6, "ent": 1, "media": 50, "stop": 8}, {"fam": "rotacion", "n": 90, "top": 3}, {"fam": "rotacion", "n": 250, "top": 3}]
 GUIA = {"Cripto": "BTC-USD", "Bolsa": "SPY"}
 
 
@@ -46,12 +50,14 @@ def nombre(p):
          "apreton": lambda: f"Apretón de Bollinger {p['n']}/{p['kc']}, sale en media {p['sale']}",
          "hueco": lambda: f"Fair Value Gap de {p['k']} ATR, meta {p['meta']} veces" + (f", media {p['media']}" if p["media"] else ""),
          "triangulo": lambda: f"Triángulo de {p['n']} velas, sale en media {p['sale']}", "macd": lambda: f"MACD {p['r']}/{p['l']} sobre media {p['media']}",
+         "meridian": lambda: f"Meridian de {p['n']} velas, entra en {p['ent']}" + (f", media {p['media']}" if p["media"] else "") + (f", stop {p['stop']} %" if p["stop"] else ""),
+         "rotacion": lambda: f"Rotación mensual, los {p['top']} más fuertes en {p['n']} días" if p["top"] > 1 else f"Rotación mensual, el más fuerte en {p['n']} días",
          "bloque": lambda: f"Order block de {p['k']} ATR, meta {p['meta']} veces" + (f", media {p['media']}" if p["media"] else "")}[p["fam"]]()
     return t + (", velas de 6 h" if p["marco"] == "6h" else ", velas de 1 día") + (f", riesgo {p['vol']} %" if p["vol"] else "") + (", solo con mercado al alza" if p["reg"] else "")
 
 
 def al_azar(z, mercado):
-    f = z.choice(list(ESPACIO))
+    f = z.choice([x for x in ESPACIO if SOLO.get(x, mercado) == mercado])
     p = {"fam": f, "marco": z.choice(["6h", "1d"]) if mercado == "Cripto" else "1d"}
     p.update({k: z.choice(v) for k, v in {**ESPACIO[f], **COMUN}.items()})
     return p
@@ -130,10 +136,53 @@ def zonas(v, k, meta, media, busca):
     return w
 
 
-def pesos(p, v, anual, alza):
+def meridian(v, n, ent, media, stop):
+    """Impulso medido contra lo que suele moverse el activo (OpenTape, nekt0). Entra si es fuerte y sale cuando se acaba o pierde la media."""
+    c, out, dentro = [b[4] for b in v], [], None
+    l, x = torneo.sma(c, media) if media else None, [0.0] + [math.log(b / a) for a, b in zip(c, c[1:])]
+    m, m2 = torneo.sma(x, 24), torneo.sma([q * q for q in x], 24)
+    for i in range(len(c)):
+        listo = i >= max(24, n) and (not l or l[i] is not None)
+        d = math.sqrt(max(0, m2[i] - m[i] ** 2)) if listo else 0
+        z = math.log(c[i] / c[i - n]) / (math.sqrt(n) * d) if d > 1e-9 else 0
+        arriba = not l or listo and c[i] >= l[i]
+        if dentro:
+            if z <= 0 or not arriba or stop and c[i] <= dentro * (1 - stop / 100):
+                dentro = None
+        elif z > ent and arriba:
+            dentro = c[i]
+        out.append(1.0 if dentro else 0.0)
+    return out
+
+
+def rotacion(series, n, top):
+    """Una vez al mes, al cierre de su primer día de bolsa, elige los que más subieron en n días. Solo cuentan los que subieron; lo que sobra queda en efectivo.
+    {símbolo: pesos}. Cada elegido lleva 1/top del dinero; aquí se marca con 1 y quien suma divide entre top."""
+    pos = {s: {b[0] // 86400: i for i, b in enumerate(v)} for s, v in series.items()}
+    w, eleg, mes = {s: [0.0] * len(v) for s, v in series.items()}, set(), None
+    for d in sorted(set().union(*pos.values())):
+        t = time.gmtime(d * 86400)[:2]
+        if t != mes:
+            mes, f = t, []
+            for s, v in series.items():
+                i = pos[s].get(d)
+                if i is not None and i >= n:
+                    f.append((v[i][4] / v[i - n][4] - 1, s))
+            eleg = {s for g, s in sorted(f, reverse=True)[:top] if g > 0}
+        for s in eleg:
+            if d in pos[s]:
+                w[s][pos[s][d]] = 1.0
+    return w
+
+
+def pesos(p, v, anual, alza, w=None):
     """Parte del dinero invertida al cierre de cada vela, usando solo lo que ya se sabía."""
     c, f = [b[4] for b in v], p["fam"]
-    if f == "ruptura":
+    if w is not None:
+        pass  # la rotación compara unos activos con otros: llega ya calculada
+    elif f == "meridian":
+        w = meridian(v, p["n"], p["ent"], p["media"], p["stop"])
+    elif f == "ruptura":
         w = torneo.ruptura(v, p["ent"], p["sal"], p["media"], 14 if p["k"] else 0, p["k"])
     elif f == "cruce":
         a, b = torneo.ema(c, p["r"]), torneo.ema(c, p["r"] * p["x"])
@@ -197,18 +246,22 @@ class Mercado:
         self.vale = {s: x[CALOR][0] // 86400 for s, x in dia.items() if len(x) > CALOR + 100}
         self.fechas = sorted({b[0] // 86400 for s, x in dia.items() if s in self.vale for b in x if b[0] // 86400 >= self.vale[s]})
 
+    def _todos(self, p):
+        """{activo: pesos ya calculados} para las reglas que comparan activos; vacío en las demás."""
+        return rotacion({s: self.v["1d"][s] for s in self.vale}, p["n"], p["top"]) if p["fam"] == "rotacion" else {}
+
     def diario(self, p):
         """Rendimiento de cada día repartiendo igual entre los activos que ya contaban; y el día de cada compra."""
-        suma, n, compras = {}, {}, []
+        suma, n, compras, todos, top = {}, {}, [], self._todos(p), p.get("top")
         for s, ini in self.vale.items():
             v = self.v[p["marco"]][s]
-            w = pesos(p, v, self.anual, self.alza)
+            w = pesos(p, v, self.anual, self.alza, todos.get(s))
             for d, x in torneo.rendir(v, w, self.costo)[0].items():
                 if d >= ini:
                     suma[d], n[d] = suma.get(d, 0) + x, n.get(d, 0) + 1
             compras += [v[i][0] // 86400 for i in range(1, len(v)) if w[i] > 0 and w[i - 1] == 0 and v[i][0] // 86400 >= ini]
             time.sleep(0.01)  # deja respirar al panel y a la vigilancia de stops
-        return [suma.get(d, 0) / n.get(d, 1) for d in self.fechas], compras
+        return [suma.get(d, 0) / (top or n.get(d, 1)) for d in self.fechas], compras
 
     def mantener(self):
         suma, n = {}, {}
@@ -220,10 +273,10 @@ class Mercado:
 
     def operaciones(self, p, hasta=10 ** 9, cuantas=25):
         """Compras y ventas simuladas, solo hasta el día que se puede enseñar."""
-        out = []
+        out, todos = [], self._todos(p)
         for s, ini in self.vale.items():
             v = self.v[p["marco"]][s]
-            w, ab = pesos(p, v, self.anual, self.alza), None
+            w, ab = pesos(p, v, self.anual, self.alza, todos.get(s)), None
             for i in range(1, len(v)):
                 if ab is None and w[i - 1] > 0:
                     ab = (v[i][0], v[i][1])
@@ -298,6 +351,8 @@ class Investigador:
                     f = a.fechas  # las fechas se fijan una vez: así el examen no se mueve para acomodar a nadie
                     self.e["mercados"][k] = {"cortes": [f[0], f[int(len(f) * .6)], f[int(len(f) * .8)], f[-1]], "pruebas": {}, "ronda": 0,
                                              "en_ronda": 0, "fin_ronda": 0, "finalistas": [], "examenes": 0, "historia": []}
+                if self.e["mercados"][k].get("semillas") != len(SEMILLAS):  # llegaron reglas nuevas: no espera una semana para probarlas
+                    self.e["mercados"][k].update(semillas=len(SEMILLAS), fin_ronda=0)
             self.m, self.base = m, {}
             for k, a in m.items():
                 r, _ = a.diario(ACTUAL[k])
@@ -335,7 +390,7 @@ class Investigador:
     def _probar(self, k):
         M = self.e["mercados"][k]
         top = sorted((x for x in M["pruebas"].values() if x["compras"] >= 40), key=lambda x: -x["nota"])[:15]
-        semillas = [ACTUAL[k]] + [{**s, "marco": "1d", "vol": 0, "reg": 0} for s in SEMILLAS]
+        semillas = [ACTUAL[k]] + [{**s, "marco": "1d", "vol": 0, "reg": 0} for s in SEMILLAS if SOLO.get(s["fam"], k) == k]
         nueva = next((s for s in semillas if clave(s) not in M["pruebas"]), None)
         for _ in range(200):
             p = nueva or vecina(self.z, self.z.choice(top)["p"], k) if len(top) >= 8 and self.z.random() < 0.55 else al_azar(self.z, k)

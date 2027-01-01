@@ -10,6 +10,9 @@ ABRIR
 Deja abierta la ventana negra: si la cierras, el bot se apaga y no vigila los stops.
 La PC tampoco debe entrar en suspensión.
 
+INICIO
+La página Inicio dice en palabras sencillas qué hace cada cuenta, qué tiene comprado y cuándo lo vendería.
+
 QUÉ HACE
 - Lee precios públicos de Coinbase de BTC, ETH y SOL. No pide cuenta ni claves.
 - Compra y vende con dinero ficticio, descontando comisiones.
@@ -55,6 +58,8 @@ SCALPING
 Nueve variantes en papel con QQQ y SPY, cada una con su cuenta de 1,000 simulados, aparte de las demás. Una es el control:
 la regla de Day trading. Las otras solo se marcan como aprobadas si pasan de 100 operaciones, ganan después de costos y superan
 al control, tanto en años pasados como en vivo. Se pausa en la página Scalping.
+
+Elige una variante para ver cualquier día minuto a minuto, su cuenta desde 2019 y cuándo gana o pierde.
 
 PRUEBAS
 La página Pruebas busca estrategias con precios históricos, aparte de tus tres cuentas.

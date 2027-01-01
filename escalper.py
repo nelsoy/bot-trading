@@ -3,7 +3,7 @@
 Nueve variantes, cada una con su propia cuenta: tres de ruptura de rango (una es el control: la regla de Day trading), un giro con stop móvil y cinco reglas
 publicadas por jacksbacktest en Instagram. Los indicadores con nombre propio no se copian. La señal sale con la vela cerrada y se entra al minuto siguiente.
 El mismo código decide en vivo y mide con años pasados (correr)."""
-import copy, json, math, os, threading, time, traceback
+import copy, json, math, os, re, threading, time, traceback
 from collections import deque
 from datetime import date, datetime, timedelta, timezone
 
@@ -14,6 +14,7 @@ from daytrading import DayTrading
 SIMS, CAPITAL, COSTO, RIESGO, TOPE, CAIDA = ("QQQ", "SPY"), 1000.0, 0.00005, 1.0, 50.0, 15.0
 # COSTO: comisión y deslizamiento por lado, 0.005 % (unos 3 centavos por acción). TOPE: % de la cuenta en cada posición, para poder tener las dos sin dinero prestado
 MINIMO, SALIDA, HUECO, DESDE, CORTE, NECESITA, AL_DIA = 0.0003, 955, 2.0, "2019-01-01", "2024-01-01", 100, 3
+HISTORIA = 300  # operaciones de la prueba que se guardan por variante
 LADO = {1: "al alza", -1: "a la baja"}
 
 
@@ -48,6 +49,9 @@ class Suave:
     def __call__(self, x):
         self.v = self.m(x) if self.v is None else (self.v * (self.n - 1) + x) / self.n
         self.q.append(self.v)
+        return self.ahora()
+
+    def ahora(self):
         return self.q[0] if len(self.q) == self.q.maxlen else None
 
 
@@ -114,7 +118,7 @@ class RupturaMovil(Ruptura):
 
 class Control(Ruptura):
     nombre, meta = "Control: tu Day trading", 5.0
-    texto = "La misma entrada, con stop fijo y meta de 5 veces el stop. Es la vara: una variante solo sirve si gana más que esta en los mismos días."
+    texto = "Mide el precio más alto y el más bajo de 9:00 a 9:30. Desde las 9:47 entra en la dirección en que el precio salga de ese rango. Stop fijo y meta de 5 veces el stop. Una variante solo sirve si gana más que esta en los mismos días."
 
 
 class Giro:
@@ -125,6 +129,9 @@ class Giro:
 
     def __init__(self):
         self.e, self.a, self.q = Ema(20), Atr(), deque(maxlen=4)
+
+    def mira(self):
+        return {"Media de 20": self.e.v}
 
     def vela(self, o, h, l, c):
         e, a = self.e(c), self.a(h, l, c)
@@ -146,6 +153,9 @@ class Alligator:
     def __init__(self):
         self.m, self.d, self.l, self.era = Suave(13, 8), Suave(8, 5), Suave(5, 3), 0
 
+    def mira(self):
+        return {"Media de 5": self.l.ahora(), "Media de 8": self.d.ahora(), "Media de 13": self.m.ahora()}
+
     def vela(self, o, h, l, c):
         m, d, b = (x((h + l) / 2) for x in (self.m, self.d, self.l))
         if m is None or d is None or b is None:
@@ -162,6 +172,9 @@ class Toque:
 
     def __init__(self):
         self.e, self.g, self.dir, self.ya = Ema(20), Giros(), 0, False
+
+    def mira(self):
+        return {"Media de 20": self.e.v}
 
     def vela(self, o, h, l, c):
         e = self.e(c)
@@ -186,6 +199,9 @@ class TresVelas:
     def __init__(self):
         self.e, self.a, self.q = Ema(200), Atr(), deque(maxlen=3)
 
+    def mira(self):
+        return {"Media de 200": self.e.v}
+
     def vela(self, o, h, l, c):
         e, a, q, r = self.e(c), self.a.v, list(self.q), None
         self.a(h, l, c)
@@ -204,6 +220,9 @@ class CuatroMedias:
 
     def __init__(self):
         self.m, self.a, self.dir, self.ya = [Sma(n) for n in (20, 50, 100, 200)], Atr(), 0, False
+
+    def mira(self):
+        return {f"Media de {x.q.maxlen}": x.s / len(x.q) if len(x.q) == x.q.maxlen else None for x in self.m}
 
     def vela(self, o, h, l, c):
         m, a = [x(c) for x in self.m], self.a(h, l, c)
@@ -226,6 +245,9 @@ class Momentum:
 
     def __init__(self):
         self.e, self.g, self.q, self.era = Ema(50), Giros(), deque(maxlen=11), None
+
+    def mira(self):
+        return {"Media de 50": self.e.v}
 
     def vela(self, o, h, l, c):
         self.e(c)
@@ -337,13 +359,14 @@ def rinde(p, x):
 
 # ---- medición con años pasados ----
 class Medida:
-    def __init__(self, k, sim):
-        self.k, self.sim, self.l, self.pos, self.pend, self.res = k, sim, Lector(k), None, None, []
+    def __init__(self, k, sim, lector=None):
+        self.k, self.sim, self.l, self.pos, self.pend, self.res = k, sim, lector or Lector(k), None, None, []
 
-    def _cierra(self, x):
+    def _cierra(self, x, motivo, m):
+        """(día, veces el riesgo, cambio de la cuenta, filtro, fondo, lado, minuto y precio de entrada, minuto y precio de salida, stop inicial, meta, motivo)"""
         p, self.pos = self.pos, None
         g = rinde(p, x)
-        self.res.append((p["f"], g / (p["r"] / p["precio"]), g * parte(p), p["filtro"]))
+        self.res.append((p["f"], g / (p["r"] / p["precio"]), g * parte(p), p["filtro"], self.sim, p["lado"], p["m"], p["precio"], m, x, p["precio"] - p["lado"] * p["r"], p["meta"], motivo))
 
     def dia(self, f, pre, v):
         r, n = REGLAS[self.k], 0
@@ -352,17 +375,17 @@ class Medida:
             if self.pend:
                 self.pos, self.pend = abrir(self.k, self.pend, o), None
                 if self.pos:
-                    self.pos["f"], n = f, n + 1
+                    self.pos["f"], self.pos["m"], n = f, m, n + 1
             if self.pos:
                 y = minuto(self.pos, o, h, l, c, r.movil)
                 if y or m >= SALIDA - 1:
-                    self._cierra(y[0] if y else c)
+                    self._cierra(*(y or (c, "fin del día")), m)
             s = self.l.vela(m, o, h, l, c)
             if s and not self.pos and m < SALIDA - 2 and n < r.maximo:
                 self.pend = s
         self.pend = None
         if self.pos:
-            self._cierra(v[-1][4])
+            self._cierra(v[-1][4], "fin de los datos", v[-1][0])
 
 
 def resumen(x):
@@ -385,6 +408,33 @@ def tramo(x):
     b = [a for a in x if a[3]]
     q = resumen([a for a in x if not a[3]])
     return {**resumen(x), "filtro": {"grandes": sum(a[3] == "grande" for a in b), "chicos": sum(a[3] == "chico" for a in b), "media": resumen(b).get("media"), "cuenta_pct": q.get("cuenta_pct"), "n": q["n"]}}
+
+
+def detallar(x):
+    """Lo que se enseña de una variante: su cuenta a lo largo del tiempo, los resultados por grupos y las últimas operaciones. x: ordenadas por día."""
+    k, curva, sem = CAPITAL, [], None
+    for a in x:
+        k *= 1 + a[2]
+        w = date.fromisoformat(a[0]).toordinal() // 7
+        if w == sem:
+            curva[-1] = [a[0], round(k, 2)]
+        else:
+            curva.append([a[0], round(k, 2)])
+        sem = w
+
+    def grupos(f):
+        g = {}
+        for a in x:
+            g.setdefault(f(a), []).append(a)
+        out = []
+        for q in sorted(g):
+            z = resumen(g[q])
+            out.append([q, z["n"], round(z["aciertos"], 1), round(z["media"], 3), round(z["error"], 3), round(z["cuenta_pct"], 1)])
+        return out
+    return {"curva": curva, "minutos": sorted(a[8] - a[6] for a in x)[len(x) // 2] if x else None,
+            "grupos": {"anio": grupos(lambda a: a[0][:4]), "hora": grupos(lambda a: a[6] // 60 - 1), "dia": grupos(lambda a: date.fromisoformat(a[0]).weekday()),
+                       "fondo": grupos(lambda a: a[4]), "lado": grupos(lambda a: a[5]), "motivo": grupos(lambda a: a[12])},
+            "ops": [[a[0], round(a[1], 2), round(a[2] * 100, 3), *a[4:7], round(a[7], 2), a[8], *(round(q, 2) for q in a[9:12]), a[12]] for a in x[-HISTORIA:]][::-1]}
 
 
 def correr(api, avance):
@@ -425,8 +475,8 @@ def correr(api, avance):
         for x in M:
             res[x.k] += x.res
     for x in res.values():
-        x.sort(key=lambda a: a[0])
-    return {"t": time.time(), "dias": dias // len(SIMS), "reglas": {k: {"antes": tramo([a for a in x if a[0] < CORTE]), "reciente": tramo([a for a in x if a[0] >= CORTE])} for k, x in res.items()}}
+        x.sort(key=lambda a: (a[0], a[6]))
+    return {"t": time.time(), "dias": dias // len(SIMS), "detalle": {k: detallar(x) for k, x in res.items()}, "reglas": {k: {"antes": tramo([a for a in x if a[0] < CORTE]), "reciente": tramo([a for a in x if a[0] >= CORTE])} for k, x in res.items()}}
 
 
 def fallas(p, c, dudas=True):
@@ -457,6 +507,16 @@ class Escalper:
             pass
         for k in REGLAS:
             self.e["cuentas"].setdefault(k, self._nueva())
+        # el detalle va en otro archivo: el de las cuentas se guarda cada pocos segundos y tiene que ser pequeño
+        self.g_lock, self.g, self.rep, self.detalles, self.sola = threading.Lock(), {}, {}, None, False
+        try:
+            with open(self._arch_det(), encoding="utf-8") as f:
+                self.detalles = json.load(f)
+        except (OSError, ValueError):
+            pass
+
+    def _arch_det(self):
+        return os.path.join(self.carpeta, "escalper_prueba.json")
 
     @staticmethod
     def _nueva():
@@ -497,24 +557,28 @@ class Escalper:
         self.precio = {**self.precio, **out}
         return out
 
+    def _preparar(self, sim, f):
+        """Las reglas después de leer ocho sesiones anteriores a f."""
+        v, d = [], date.fromisoformat(f)
+        while len(v) < 8 and (date.fromisoformat(f) - d).days < 20:
+            d -= timedelta(days=1)
+            if d.weekday() < 5:
+                b = llenar(self._barras(sim, d.isoformat(), 570, 960, "sip"))
+                if b:
+                    v.append(b)
+        L = {k: Lector(k) for k in REGLAS}
+        for b in v[::-1]:
+            for x in L.values():
+                x.abre([])
+                for y in b:
+                    x.vela(*y)
+        return L
+
     def _lectores(self, sim, f):
-        """Las reglas después de leer ocho sesiones anteriores. Se prepara una vez al día."""
+        """Se prepara una vez al día."""
         g = self.base.get(sim)
         if not g or g[0] != f:
-            v, d = [], date.fromisoformat(f)
-            while len(v) < 8 and (date.fromisoformat(f) - d).days < 20:
-                d -= timedelta(days=1)
-                if d.weekday() < 5:
-                    b = llenar(self._barras(sim, d.isoformat(), 570, 960, "sip"))
-                    if b:
-                        v.append(b)
-            L = {k: Lector(k) for k in REGLAS}
-            for b in v[::-1]:
-                for x in L.values():
-                    x.abre([])
-                    for y in b:
-                        x.vela(*y)
-            g = self.base[sim] = (f, L)
+            g = self.base[sim] = (f, self._preparar(sim, f))
         return copy.deepcopy(g[1])
 
     def _senales(self, f, m, seg):
@@ -564,7 +628,8 @@ class Escalper:
         a["saldo"] += neto
         a["pico"] = max(a["pico"], a["saldo"])
         a["operaciones"].append({"sim": s, "lado": p["lado"], "f": p["f"], "entrada": p["t"], "salida": time.time(), "p_entrada": p["precio"], "p_salida": x, "usd": p["usd"], "neto": neto,
-                                 "costo": p["usd"] * COSTO * (1 + x / p["precio"]), "veces": g / (p["r"] / p["precio"]), "cambio": cambio, "filtro": p["filtro"], "motivo": motivo})
+                                 "costo": p["usd"] * COSTO * (1 + x / p["precio"]), "veces": g / (p["r"] / p["precio"]), "cambio": cambio, "filtro": p["filtro"], "motivo": motivo,
+                                 "stop": p["precio"] - p["lado"] * p["r"], "meta": p["meta"]})
         self.evento(f"{REGLAS[k].nombre}: cerró {s} ({motivo}): {neto:+.2f} $")
         if a["saldo"] <= a["pico"] * (1 - CAIDA / 100):
             a["freno"] = True
@@ -621,6 +686,9 @@ class Escalper:
                         self._entrar(k, q, v, x[q], f, mm)
             self.ok, self.error = time.time(), None
             self.guardar()
+        if not en and not self.detalles and not self.sola:  # con la bolsa cerrada y sin detalle guardado, la prueba corre sola una vez
+            self.sola = True
+            self.accion("sc_prueba")
         return 5 if en and (abiertas or busca) else 20 if en else 60
 
     def ciclo(self):
@@ -641,6 +709,18 @@ class Escalper:
     def _correr(self):
         try:
             r = correr(self.opc.api, lambda x: self.prueba.update(avance=min(1, x)))
+            det = {"t": r["t"], "reglas": r.pop("detalle")}
+            with open(self._arch_det() + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(det, f, ensure_ascii=False)
+            for i in range(20):  # el antivirus de Windows puede retener el archivo un instante
+                try:
+                    os.replace(self._arch_det() + ".tmp", self._arch_det())
+                    break
+                except PermissionError:
+                    if i == 19:
+                        raise
+                    time.sleep(0.2)
+            self.detalles = det
             with self.lock:
                 self.e["prueba"] = r
                 self.guardar()
@@ -673,19 +753,97 @@ class Escalper:
             self.guardar()
         self.despertar.set()
 
-    def grafico(self):
-        g = self.day.grafico()
+    def _velas(self, sim, f, hoy, m):
+        """Velas de 1 minuto de una sesión, desde las 9:00. Las de hoy se completan con los precios gratis; las de otros días se guardan en memoria."""
+        g, ahora = self.g.get((sim, f)), time.time()
+        if f != hoy:
+            if not g:
+                g = self.g[sim, f] = {"v": self._barras(sim, f, 540, 960, "sip")}
+                for q in list(self.g)[:-24]:
+                    del self.g[q]
+            return g["v"]
+        if not g:
+            g = self.g[sim, f] = {"todas": [], "gratis": [], "t1": 0, "t2": 0}
+        elif "todas" not in g:
+            return g["v"]
+        if ahora - g["t1"] > 60 and min(960, int(m) - 17) > 540:
+            g["todas"], g["t1"] = self._barras(sim, f, 540, min(960, int(m) - 17), "sip"), ahora
+        u = g["todas"][-1][0] if g["todas"] else 539
+        if u < 959 and ahora - g["t2"] > 15:
+            g["gratis"], g["t2"] = self._barras(sim, f, u + 1, min(960, int(m) + 1), "iex"), ahora
+        return g["todas"] + [b for b in g["gratis"] if b[0] > u]
+
+    def _repetir(self, k, sim, f, v):
+        """Lo que la regla hace ese día con estos precios: (operaciones, {línea: [(minuto, valor)]})."""
+        if (sim, f) not in self.rep:
+            self.rep[sim, f] = self._preparar(sim, f)
+            for q in list(self.rep)[:-12]:
+                del self.rep[q]
+        L, pre, ses = self.rep[sim, f][k], [b for b in v if b[0] < 570], llenar(v)
+        x, z, lin = Medida(k, sim, copy.deepcopy(L)), copy.deepcopy(L), {}
+        x.dia(f, pre, ses)
+        if hasattr(z.r, "mira"):
+            z.abre(pre)
+            for b in ses:
+                z.vela(*b)
+                if (b[0] - 570) % z.r.tam == z.r.tam - 1:
+                    for t, y in z.r.mira().items():
+                        if y is not None:
+                            lin.setdefault(t, []).append((b[0], y))
+        return x.res, lin
+
+    def grafico(self, k="control", sim="QQQ", dia="", mover=0):
+        """Una sesión con lo que hizo la variante. dia vacío: la última. mover: la sesión anterior (-1) o la siguiente (1)."""
+        if not self.opc.api:
+            raise ValueError("conecta Alpaca en Opciones")
+        if k not in REGLAS or sim not in SIMS or dia and not re.fullmatch(r"\d{4}-\d\d-\d\d", dia):
+            raise ValueError("gráfico no válido")
+        with self.g_lock:
+            self.day._reloj()
+            hoy, m = self.day._ahora()
+            d, paso, v = date.fromisoformat(dia or hoy), 1 if mover > 0 else -1, []
+            if mover:
+                d += timedelta(days=paso)
+            for _ in range(10):
+                f = d.isoformat()
+                if f > hoy:
+                    raise ValueError("esa es la última sesión")
+                if d.weekday() < 5 and (f != hoy or m >= 541):
+                    v = self._velas(sim, f, hoy, m)
+                    if len(v) > 1:
+                        break
+                d += timedelta(days=paso)
+            else:
+                raise ValueError("no hay precios de esos días")
+            abierta = f == hoy and m < 960 and bool(self.day.reloj["is_open"])
+            res, lin = self._repetir(k, sim, f, v)
+        t0 = datetime.fromisoformat(f + "T00:00:00+00:00").timestamp() + 60 * (240 if _verano(date.fromisoformat(f)) else 300)
+        ops = [{"lado": a[5], "entrada": t0 + 60 * a[6], "p_entrada": a[7], "salida": t0 + 60 * a[8], "p_salida": a[9], "stop": a[10], "meta": a[11], "veces": a[1], "pct": a[2] * 100,
+                "motivo": "sigue abierta" if abierta and a[12] == "fin de los datos" else a[12]} for a in res]
         with self.lock:
-            z = []
-            for k, a in self.e["cuentas"].items():
-                n = REGLAS[k].nombre.split(":")[0].split(",")[0]
-                for o in a["operaciones"][-40:]:
-                    if o["f"] == g["f"] and o["sim"] == "QQQ":
-                        z += [[o["entrada"], "e", o["lado"], n], [o["salida"], "s", o["lado"], n]]
-                p = a["pos"].get("QQQ")
-                if p and p["f"] == g["f"]:
-                    z.append([p["t"], "e", p["lado"], n])
-        return {**g, "pos": None, "marcas": z}
+            a = self.e["cuentas"][k]
+            vivas = [{"lado": o["lado"], "entrada": o["entrada"], "p_entrada": o["p_entrada"], "salida": o["salida"], "p_salida": o["p_salida"], "stop": o.get("stop"), "meta": o.get("meta"),
+                      "veces": o["veces"], "pct": o["cambio"] * 100, "motivo": o["motivo"]} for o in a["operaciones"] if o["f"] == f and o["sim"] == sim]
+            p = a["pos"].get(sim)
+            if p and p["f"] == f:
+                g = rinde(p, p["ultimo"])
+                vivas.append({"lado": p["lado"], "entrada": p["t"], "p_entrada": p["precio"], "salida": time.time(), "p_salida": p["ultimo"], "stop": p["stop"], "meta": p["meta"],
+                              "veces": g / (p["r"] / p["precio"]), "pct": g * parte(p) * 100, "motivo": "sigue abierta"})
+        r = DayTrading._limites([b for b in v if b[0] < 570]) if issubclass(REGLAS[k], Ruptura) and sum(b[0] < 570 for b in v) >= 20 and v[-1][0] >= 570 else None
+        return {"k": k, "sim": sim, "f": f, "hoy": f == hoy, "vivo": abierta, "velas": [[t0 + 60 * b[0], *b[1:5]] for b in v], "alto": r and r[0], "bajo": r and r[1], "ops": ops, "vivas": vivas,
+                "lineas": [[t, [[t0 + 60 * q, round(y, 3)] for q, y in z]] for t, z in lin.items()]}
+
+    def detalle(self, k):
+        """La cuenta de la variante en los años de la prueba, junto a la del control, y sus resultados por grupos."""
+        if k not in REGLAS:
+            raise ValueError("variante desconocida")
+        d = self.detalles
+        with self.lock:
+            a, viva, s = self.e["cuentas"][k], [], CAPITAL
+            for o in a["operaciones"]:
+                s += o["neto"]
+                viva.append([o["salida"], round(s, 2)])
+        return {"k": k, "viva": viva, "t": d and d["t"], "corte": CORTE, "control": d and d["reglas"]["control"]["curva"], "prueba": d and d["reglas"].get(k)}
 
     def estado(self):
         with self.lock:
