@@ -11,7 +11,9 @@ Deja abierta la ventana negra: si la cierras, el bot se apaga y no vigila los st
 La PC tampoco debe entrar en suspensión.
 
 INICIO
-La página Inicio dice en palabras sencillas qué hace cada cuenta, qué tiene comprado y cuándo lo vendería.
+La página Inicio muestra tu dinero de práctica, una gráfica con los días que más lo movieron y qué hace cada cuenta.
+En Mis cuentas, Todo, toca cualquier compra para ver por qué la hizo, cómo va y cuándo la vendería.
+El botón "Oscuro" o "Claro" cambia el color del fondo.
 
 QUÉ HACE
 - Lee precios públicos de Coinbase de BTC, ETH y SOL. No pide cuenta ni claves.

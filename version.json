@@ -1,13 +1,12 @@
 {
- "version": "1.26.0",
+ "version": "1.27.0",
  "notas": [
-  "Página Inicio: qué hace el bot, qué tiene comprado y cuándo lo vendería, en palabras sencillas",
-  "Menú más corto: tus cinco cuentas están juntas en Mis cuentas",
-  "Scalping: gráfico de cualquier día con entradas, stop y meta, la cuenta desde 2019 y cuándo gana o pierde cada variante",
-  "Pruebas: dos reglas nuevas para medir, Meridian y rotación mensual de fondos"
+  "Inicio nuevo: tu dinero, una gráfica con los días que más lo movieron y cada cuenta en una línea",
+  "Mis cuentas, Todo: toca una compra y te explica por qué la hizo, cómo va y cuándo la vendería",
+  "Fondo blanco, con un botón para pasarlo a oscuro"
  ],
  "archivos": {
-  "LEEME.txt": "808dd7d1d826bd389ed097a9c08fbee46140d926fd92ec714e006247b7024666",
+  "LEEME.txt": "9d51ccca7f78be82dd8ed7e4ec5d4fc79f151165d51de6422ac61fb88d80040e",
   "acciones.py": "d8f0d28d972b475cfd6b222980f5949023b8930d165a55609556ba6d49a4e2ec",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "4ca004ffd17b94d67edabf65d59cf29a8621bf256696bece43c535f861383d25",
@@ -16,7 +15,7 @@
   "bot.py": "818c149e581b1fca99452810f9083577b010895c62cb8f5ce6f276ce13f5e4d3",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
   "daytrading.py": "24ac1e9bedd48c2993ebc9edcc3a36cbb0ffd522cacb214b82ee329a9adc8bed",
-  "escalper.py": "3f7d7519f796a810908fd304bb69e38572532179a3ef3502f967725eaf3201fb",
+  "escalper.py": "bb643caaefe74b5b65b2ca6c500d38657e93b5b85c0a0c54c81fbcd42d4b928f",
   "investigador.py": "27416324a46942fbac0a84562228f2b38e135bd9be3cfb90b10f58ea1e15320f",
   "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
   "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
@@ -32,8 +31,8 @@
   "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
   "torneo.py": "b886899a61b496f6da30107f670575dc59187c37c080b1583b429e106edb96c9",
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
-  "web/fuentes.html": "dcd4d9f566bc757155b970340bc1dd02f771705c94ce7cdb28a65c3ca73e02c8",
+  "web/fuentes.html": "f78bd402939c2f63cc4df670799199bab13e7f354504d816e7141a75f9b482a4",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "d0cd0a15ae5a12f59a11ad4c3f9d98a66cc189ca215323bed048877d38bd531f"
+  "web/index.html": "c25b89551e26f91a6ac5e365efb0f36fb1fd167629d45a712d06e0de591895e0"
  }
 }
