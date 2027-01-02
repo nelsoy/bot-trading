@@ -12,7 +12,7 @@ CAPITAL, RIESGO = 100.0, 1.0  # dólares al empezar y % de la cuenta que arriesg
 
 def anotar(c, f, sim, x):
     """Suma a la cuenta la operación de un día. Nunca usa dinero prestado."""
-    usd = min(c["saldo"] * RIESGO / 100 / x["riesgo"], c["saldo"])
+    usd = c["saldo"] * x["f"] if "f" in x else min(c["saldo"] * RIESGO / 100 / x["riesgo"], c["saldo"])
     neto = usd * x["riesgo"] * x["r"]
     c["saldo"] += neto
     c["ops"].append({"f": f, "sim": sim, "usd": usd, "neto": neto, **{k: x[k] for k in ("r", "lado", "entra", "sale", "p", "x")}})
@@ -46,10 +46,21 @@ class Practicas:
             if not c["activa"] or c["hasta"] >= ultimo.isoformat():
                 continue
             g, ini = self.reglas[k], date.fromisoformat(c["hasta"]) + timedelta(days=1)
+            fin = min(ahora - timedelta(minutes=16), datetime(ultimo.year, ultimo.month, ultimo.day, 23, 59, tzinfo=timezone.utc))
+            if hasattr(g, "practica"):
+                d = g.practica(self.api(), c["hasta"], ultimo.isoformat(), fin)
+                with self.enl.lock:
+                    for f, ops in d:
+                        c["dias"] += 1
+                        for x in ops:
+                            anotar(c, f, x["sim"], x)
+                    c["hasta"] = ultimo.isoformat()
+                    self.enl.guardar()
+                continue
             sim = g.SIMBOLOS[0]
             if hasattr(g, "zonas"):  # necesita también días de bolsa anteriores
                 ini -= timedelta(days=6 + 2 * getattr(g, "HISTORIA", 0))
-            b = intradia.descargar(self.api(), sim, g.MARCO, datetime(ini.year, ini.month, ini.day, tzinfo=timezone.utc), min(ahora - timedelta(minutes=16), datetime(ultimo.year, ultimo.month, ultimo.day, 23, 59, tzinfo=timezone.utc)))
+            b = intradia.descargar(self.api(), sim, g.MARCO, datetime(ini.year, ini.month, ini.day, tzinfo=timezone.utc), fin)
             with self.enl.lock:
                 for f, v, z in intradia.dias(g, b):
                     if c["hasta"] < f <= ultimo.isoformat():

@@ -1,27 +1,29 @@
 {
- "version": "1.35.0",
+ "version": "1.36.0",
  "notas": [
-  "Claude buscó en Instagram y dejó 11 análisis en Actualizaciones online, con lo bueno, lo malo y lo que enseña cada uno.",
-  "Cuatro pruebas nuevas con botón Aplicar: vuelta al VWAP, la del 81 % de aciertos y dos de comprar al cierre y vender al abrir.",
-  "La búsqueda automática prueba dos reglas más con RSI."
+  "Equipo de trading: el bot sigue solo las reglas de tus skills con 40 empresas, en una cuenta simulada de $100.",
+  "Calendario en Noticias con las próximas fechas de la Fed, la inflación y el empleo.",
+  "Calculadora en Inicio, en Más: cuánto comprar según lo que aceptas perder."
  ],
  "archivos": {
-  "LEEME.txt": "540a81cf3681c5e30bc6a9287f338790023e228df105d25bdb2a80ea9b65c52b",
+  "LEEME.txt": "fba3ae164beec6e95be48e56ce02abdc886a612efbf68f97747638120e32ae09",
   "acciones.py": "05c33399398c56d50a9de23acfe367ad316dded151b76ff3be71024af7738557",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "7b78a3397d2aa807a39260bcf66e34c29fa6610a4217233e44f21e3be9dd08a1",
-  "analisis.py": "e78c5669247e79bb1eac0d24e23feeba563a292e5e00ef0259212bfe9e63fe7d",
+  "analisis.py": "73bf3ab1417b009583ae338162ee044fd3e60834a373020186c09a88614c0fc9",
   "apertura.py": "492feeb5f636eed46bb2ea6412e4fcf1c1ae81627d0be3a5bc4a55eb9afa86bb",
   "avisos.py": "02d1c58123db751981e7ea502ac7943b4049bfe9bc74b476a287c408c0ba6553",
-  "bot.py": "ca7ab4673c8078ca059322f0da001d8b270ff07498869790944177318ad7da82",
+  "bot.py": "e1875808a35fb48f0e5f98adbfc0470fd65f221bcaa25c2e1b813aa269edc973",
+  "calendario.py": "0eb82bbfc472a57c4b731c8fe94638a617cf199e860de94b5d031f26aa882223",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
   "daytrading.py": "821b6deedd4d733c1c3c3bd1993bc17d77a45b2720c696a0950b896c16ac488b",
   "diario.py": "b2e5ac8992eaf27c9ca6959c9468c17e26bbefa72a02769e39bafc24f3387866",
   "dosvelas.py": "9902c44169d6bff27286fb8d64257e4ad832c00e64268354bd158bf1a84c24d0",
   "enlaces.py": "7c18d4553698bb939707f7bc47c8202233499674a6c466ef84782242818f7ece",
+  "equipo.py": "75b8e4ce86ca6e86ec1bb8c5c8bd39633d14ca7cb1f82e443b4aa384aae2cbff",
   "escalper.py": "353172569e525333435b03f3b1950d2767cfc2f9a830d7d8b7a96c3f9c381fcb",
-  "intradia.py": "76979e92e8adaff783e835bee12e9eaa9de52a524010b6c380d443acd2c96516",
-  "investigador.py": "80964c6e0a9681991c2feb9c0bac09f1d10ab7cc93a7d60ea939cde70a7425e4",
+  "intradia.py": "c04e3e072ba6d0df5ea15eaab56204e169cd9105d9da646721b84e4778541a84",
+  "investigador.py": "72c0660e22e5fb369a8859ac5bc131d659e854edcc8147db054c4dbe4eeac58d",
   "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
   "motor.py": "e2bf68394314d160e8ce7cee900c89ce67920b0ddc537488f1447f484730c407",
   "noche.py": "a536003f098c4866da95e2deb76596da5a6f878daec2bf6a0c640df1d0e76a1f",
@@ -29,7 +31,7 @@
   "opciones.py": "b0d07e74cac35e17acfc37ae5c36e0fecd07906710b7fcf2e9cba4db9b78f89a",
   "orb.py": "a51c540027632894175c3f4a437aa70580f8eef10bec369ed81698371e036680",
   "oro.py": "66261d33a4b4153404349385abde6e8f65ba1bc8b2c3e2cf0ec884d8ffa31e95",
-  "practicas.py": "94fe2e22da15ebbfdb094afddcb954342d3832ebc620b71a23b740c7a1459b08",
+  "practicas.py": "1a1094a29e56d48f22cab6f58ecf45c2d8fbf7a98a4ca3191265f3ca75f52c12",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "rango_ny.py": "4e1ab1bebcb90bc1d670a6cb22260ca939b96e93a2e4ab57577c233f7d857e95",
   "reinicio.py": "8db0957e5ffd9bfcea99e7a3aab6a819f29a1a45ce7deb5121c477568b29bbb8",
@@ -46,6 +48,6 @@
   "volumen.py": "97cd0eaba47a79f568e676eb6f5bb7a6a516df5711e7115c37cb476c45c44534",
   "web/fuentes.html": "f78bd402939c2f63cc4df670799199bab13e7f354504d816e7141a75f9b482a4",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "3e14d7a3fa742f25fd6b34e77ce21b27c66fcecfe0af8e5e873371d1c3a136d7"
+  "web/index.html": "4bddf49d88ebd86c48b170afa34af9a2285775d72f4ff8dbdb1e8f47cedddebb"
  }
 }

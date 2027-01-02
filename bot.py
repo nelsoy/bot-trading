@@ -1,5 +1,5 @@
 """Bot de trading SIMULADO. Abre el panel en el navegador."""
-import json, os, secrets, sys, threading, time, traceback, webbrowser
+import calendario, json, os, secrets, sys, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -131,7 +131,7 @@ class Panel(BaseHTTPRequestHandler):
         if self.path == "/api/diario" and self._permitido():
             return self._enviar(200, DIA.resumen())
         if self.path == "/api/noticias" and self._permitido():
-            return self._enviar(200, NOT.resumen())
+            return self._enviar(200, {**NOT.resumen(), "calendario": calendario.proximos()})
         if self.path.startswith("/api/pruebas") and self._permitido():
             u = urlsplit(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}

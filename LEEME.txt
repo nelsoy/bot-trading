@@ -87,6 +87,13 @@ Guarda ahí enlaces desde el teléfono o la PC. Para analizarlos, pídeselo a Cl
 El botón Aplicar en práctica abre una cuenta simulada de $100 para esa estrategia. Se anota al cerrar la bolsa.
 Puedes pedirle a Claude que busque él los videos: los suyos salen ahí con la nota «Lo encontró Claude».
 
+EQUIPO DE TRADING
+Sigue las reglas de tus skills con 40 empresas: busca señales, entra, pone stop y meta, calcula el tamaño y respeta los límites.
+Todo es simulado. Se aplica en Actualizaciones online y se anota al cerrar la bolsa.
+
+CALENDARIO Y CALCULADORA
+Noticias muestra las próximas fechas de la Fed, la inflación y el empleo. Inicio, en Más, calcula cuánto comprar según tu stop.
+
 AVISOS
 La página Avisos muestra cada compra y venta simulada: qué, cuánto invirtió y cuánto ganó o perdió.
 Para recibirlos en Windows, pulsa 'Avisarme también en Windows' y deja el panel abierto.

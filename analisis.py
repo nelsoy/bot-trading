@@ -4,6 +4,16 @@ Para añadir uno: url (tal como la mandó el usuario), titulo, veredicto (anadid
 El repositorio es público: aquí no van datos personales ni claves."""
 
 ANALISIS = [
+    {"url": "https://www.instagram.com/reels/Dhqt7UTN00D/", "fecha": "2027-01-02", "titulo": "Tus skills de trading, en automático", "veredicto": "prueba", "prueba": "equipo",
+     "que": "El video instala en Claude 11 skills: buscar señales, esperar la entrada, poner stop y meta, calcular cuánto comprar y respetar límites. Tu cuenta ya tiene unas que hacen ese trabajo.",
+     "bueno": "Son reglas claras, con stop obligatorio y un tope de pérdida al día. Juntas forman un plan completo, no solo una señal de entrada.",
+     "malo": "El video promete que ya no hace falta mirar gráficos y no enseña ningún resultado. Las propias skills avisan de que la mayoría pierde dinero operando en el día.",
+     "hecho": "El bot sigue solo esas reglas con 40 empresas y dinero simulado. Se hizo con las skills de tu cuenta, no con el repositorio del video. Solo compra, usa fracciones de acción y no envía órdenes."},
+    {"url": "https://www.instagram.com/reels/DgvALt0uWKz/", "fecha": "2027-01-02", "titulo": "Next Level Trading, alternativa a TradingView", "veredicto": "anadido",
+     "que": "Plataforma web con gráficos, repaso de velas, diario, cálculo de tamaño y calendario de noticias económicas.",
+     "bueno": "Calcular el tamaño a partir del stop y ver las noticias fuertes antes de operar son dos buenos hábitos.",
+     "malo": "También ofrece copiar operaciones de otros, señales de compra y cuentas de fondeo propias. Eso suele acabar en pagos y no enseña a decidir.",
+     "hecho": "El bot ya tenía gráficos, repaso y diario. Ahora tiene además la calculadora, en Inicio, y el calendario, en Noticias. No hace falta abrir cuenta allí."},
     {"url": "https://www.instagram.com/reels/DhDU3LWS1ba/", "fecha": "2027-01-02", "busca": True, "titulo": "Primera media hora, vuelta al VWAP y stop que sigue", "veredicto": "prueba", "prueba": "orb",
      "que": "Marca el rango de 9:30 a 10:00. Si una vela cierra fuera, entra cuando el precio vuelve a su media del día por volumen (VWAP). El stop sube con la ganancia y no hay meta.",
      "bueno": "Es el video más completo de la búsqueda: da entrada, stop y salida, incluye costos y enseña su peor caída. Aprendes a dejar correr una ganancia.",
@@ -108,10 +118,10 @@ ANALISIS = [
      "que": "Presenta la misma página gratis de datos de mercado que ya habías mandado: 30 comandos y 46 fuentes, sin cuenta ni claves.",
      "bueno": "Explica mejor sus límites: avisa de que algunos precios no son los oficiales de la bolsa y de que los datos pueden fallar.",
      "malo": "No trae ninguna estrategia. El proyecto nació el 20 de diciembre de 2026, así que todavía es pronto para depender de él.",
-     "hecho": "Lo único útil es el calendario económico, y ya está en el análisis del otro video. Aplícalo desde allí si te interesa."},
-    {"url": "https://www.instagram.com/reels/DhpdryIP8JN/", "fecha": "2027-01-01", "titulo": "Terminal Zero, datos de mercado gratis", "veredicto": "idea",
+     "hecho": "Lo único útil era el calendario económico, y ya está en Noticias."},
+    {"url": "https://www.instagram.com/reels/DhpdryIP8JN/", "fecha": "2027-01-01", "titulo": "Terminal Zero, datos de mercado gratis", "veredicto": "anadido",
      "que": "Panel gratis con precios, noticias y calendario económico de muchos países.",
      "bueno": "El calendario económico avisaría antes de una decisión de la Fed o del dato de inflación.",
      "malo": "Sus precios de acciones no son oficiales y no trae opciones de empresas.",
-     "hecho": "Nada todavía. Lo más útil para el bot sería el calendario económico."},
+     "hecho": "Lo pediste: el calendario económico ya está en Noticias, con las fechas oficiales de 2027."},
 ]

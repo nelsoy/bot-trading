@@ -81,6 +81,8 @@ def descargar(api, sim, marco, ini, fin, avance=lambda x: None):
 
 def correr(api, e, avance):
     """Prueba con años pasados, con y sin costos, partida en 70 % antiguo y 30 % reciente."""
+    if hasattr(e, "probar"):  # las que reparten la cuenta entre varias empresas
+        return e.probar(api, avance)
     fin = datetime.now(timezone.utc) - timedelta(minutes=20)
     ini, filas = fin - timedelta(days=365 * e.ANOS), []
     for k, s in enumerate(e.SIMBOLOS):

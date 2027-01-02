@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, apertura, datos, dosvelas, intradia, motor, noche, orb, oro, rango_ny, repetido, ruido, salidas, torneo, vela, volumen
+import agresivo, apertura, datos, dosvelas, equipo, intradia, motor, noche, orb, oro, rango_ny, repetido, ruido, salidas, torneo, vela, volumen
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -28,7 +28,7 @@ ESPACIO = {
     "contraccion": {"n": [5, 10, 15], "ancho": [2.5, 3.5, 4.5], "cerca": [5, 10, 20], "k": [2, 3, 4]},
     "rotacion": {"n": [60, 90, 120, 180, 250], "top": [1, 2, 3, 4]},
 }
-INTRADIA = {"vela": vela, "oro": oro, "volumen": volumen, "orb": orb, "dosvelas": dosvelas, "noche": noche.TODAS, "noche_roja": noche.ROJAS}  # estrategias de un día sacadas de videos
+INTRADIA = {"vela": vela, "oro": oro, "volumen": volumen, "orb": orb, "dosvelas": dosvelas, "noche": noche.TODAS, "noche_roja": noche.ROJAS, "equipo": equipo}  # estrategias de un día sacadas de videos
 SOLO = {"rotacion": "Bolsa"}  # familias que solo se prueban en un mercado
 COMUN = {"vol": [0, 15, 25, 40], "reg": [0, 1]}
 ACTUAL = {"Cripto": {"fam": "ruptura", "marco": "6h", "ent": 48, "sal": 24, "media": 200, "k": 3, "vol": 0, "reg": 0},
