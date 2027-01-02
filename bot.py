@@ -32,14 +32,15 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, avisos, Acciones, DayTrading, Enlaces, Escalper, INTRADIA, Investigador, Maquina, Noticias, Opciones, Practicas, Reinicio, Resultados, Simulador, Telefono
+    global actualizar, avisos, Acciones, DayTrading, Diario, Enlaces, Escalper, INTRADIA, Investigador, Maquina, Noticias, Opciones, Practicas, REGLAS, Reinicio, Resultados, Simulador, Telefono
     import actualizar
     import avisos
     from acciones import Acciones
     from daytrading import DayTrading
+    from diario import Diario
     from enlaces import Enlaces
     from investigador import INTRADIA
-    from escalper import Escalper
+    from escalper import REGLAS, Escalper
     from investigador import Investigador
     from maquina import Maquina
     from noticias import Noticias
@@ -127,6 +128,8 @@ class Panel(BaseHTTPRequestHandler):
                 return self._enviar(503, {"error": str(x)})
         if self.path == "/api/enlaces" and self._permitido():
             return self._enviar(200, {**ENL.resumen(), "pruebas": INV.e.get("intradia", {}), "practicas": PRA.resumen(), "falla": PRA.error})
+        if self.path == "/api/diario" and self._permitido():
+            return self._enviar(200, DIA.resumen())
         if self.path == "/api/noticias" and self._permitido():
             return self._enviar(200, NOT.resumen())
         if self.path.startswith("/api/pruebas") and self._permitido():
@@ -154,6 +157,8 @@ class Panel(BaseHTTPRequestHandler):
                 TEL.conectar() if d["accion"] == "tel_conectar" else TEL.quitar()
             elif d.get("accion") == "en_aplicar":
                 PRA.poner(d.get("prueba"), bool(d.get("si")))
+            elif str(d.get("accion")).startswith("di_"):
+                DIA.accion(d["accion"], d)
             elif str(d.get("accion")).startswith("en_"):
                 ENL.accion(d["accion"], d, self._remoto())
             elif d.get("accion") == "todo_cero":
@@ -177,6 +182,7 @@ class Panel(BaseHTTPRequestHandler):
                 ESC.accion(d["accion"])
             else:
                 SIM.accion(d.get("accion"), d)
+            DIA.despues(d.get("accion"))
             self._enviar(200, {"ok": True})
         except (ValueError, TypeError, KeyError) as x:
             self._enviar(400, {"error": str(x)})
@@ -185,6 +191,14 @@ class Panel(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+
+def _notas():
+    try:
+        with open(os.path.join(AQUI, "version.json"), encoding="utf-8") as f:
+            return json.load(f)["notas"]
+    except (OSError, ValueError, KeyError):
+        return []
 
 
 if __name__ == "__main__":
@@ -221,6 +235,7 @@ if __name__ == "__main__":
     PRA = Practicas(ENL, INTRADIA, lambda: OPC.api)
     threading.Thread(target=PRA.ciclo, daemon=True).start()
     REI = insistir(lambda: Reinicio(os.path.join(AQUI, "datos_bot"), SIM, ACC, OPC, DAY, ESC))
+    DIA = insistir(lambda: Diario(os.path.join(AQUI, "datos_bot"), {"cripto": SIM, "ac": ACC, "op": OPC, "dt": DAY, "sc": ESC}, REGLAS, actualizar.instalada(), _notas()))
     threading.Thread(target=ESC.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()
     threading.Thread(target=Maquina(OPC, ACC).ciclo, daemon=True).start()

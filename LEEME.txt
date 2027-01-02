@@ -60,7 +60,7 @@ Espera a esa hora porque los precios gratis completos llegan con 15 minutos de r
 todo antes del cierre. El bot debe estar abierto antes de las 9:47 de Nueva York. Se pausa en la página Day trading.
 
 SCALPING
-Nueve variantes en papel con QQQ y SPY, cada una con su cuenta de 1,000 simulados, aparte de las demás. Una es el control:
+Diez variantes en papel con QQQ y SPY, cada una con su cuenta de 1,000 simulados, aparte de las demás. Una es el control:
 la regla de Day trading. Las otras solo se marcan como aprobadas si pasan de 100 operaciones, ganan después de costos y superan
 al control, tanto en años pasados como en vivo. Se pausa en la página Scalping.
 
@@ -77,6 +77,10 @@ Usan Lightweight Charts de TradingView (https://www.tradingview.com/), licencia 
 REGLA PRUDENTE O AGRESIVA
 Opciones y Acciones tienen dos reglas. Se cambian en Ajustes, en Regla.
 La agresiva vigila 40 empresas y puede invertir toda la cuenta simulada.
+
+DIARIO
+La página Diario anota sola cada cambio de regla o de ajustes y mide cuánto ganó o perdió la cuenta después.
+Escribe ahí el motivo de cada cambio y tus propias notas. Se guarda en datos_bot, en diario.json.
 
 ACTUALIZACIONES ONLINE
 Guarda ahí enlaces desde el teléfono o la PC. Para analizarlos, pídeselo a Claude con el bot abierto.

@@ -1,6 +1,6 @@
 """Scalping EN PAPEL con QQQ y SPY. Lee precios de Alpaca; no envía órdenes.
 
-Nueve variantes, cada una con su propia cuenta: tres de ruptura de rango (una es el control: la regla de Day trading), un giro con stop móvil y cinco reglas
+Diez variantes, cada una con su propia cuenta: tres de ruptura de rango (una es el control: la regla de Day trading), un giro con stop móvil y seis reglas
 publicadas por jacksbacktest en Instagram. Los indicadores con nombre propio no se copian. La señal sale con la vela cerrada y se entra al minuto siguiente.
 El mismo código decide en vivo y mide con años pasados (correr)."""
 import copy, json, math, os, re, threading, time, traceback
@@ -262,7 +262,39 @@ class Momentum:
             return d, self.g.stop(d)
 
 
-REGLAS = {"control": Control, "rup2": Ruptura, "rupmovil": RupturaMovil, "giro": Giro, "alligator": Alligator, "toque": Toque, "tresvelas": TresVelas, "cuatromedias": CuatroMedias, "momentum": Momentum}
+class Cinetico:
+    """Versión propia de la idea de un stop que sigue al precio y se acerca cuando hay impulso. No es el código del indicador de ChartPrime."""
+    nombre, tam, fin = "Cambio de lado del stop que sigue", 15, 780
+    texto = ("1. Velas de 15 minutos. 2. Una línea sigue al precio a una distancia de 2 a 3 veces lo que suele moverse una vela, y se acerca más cuando el precio corre. "
+             "3. Si una vela cierra al otro lado de la línea, la línea cambia de lado: esa es la entrada, de 8:30 a 12:00 de Texas. "
+             "4. Stop fijo donde quedó la línea. 5. Meta: 2 veces el stop. Si no toca ninguno, vende a las 2:55 de Texas.")
+    fuente = "Su autor avisa que los ejemplos del video son ganadores escogidos y que pocas veces llega a la meta en el día."
+    porque = "Idea de un video de Instagram de jacksbacktest. Se prueba en papel para ver si gana más que tu Day trading."
+
+    def __init__(self):
+        self.a, self.rango, self.c, self.lado, self.linea = Atr(), deque(maxlen=50), deque(maxlen=5), 1, None
+
+    def mira(self):
+        return {"Stop que sigue": self.linea}
+
+    def vela(self, o, h, l, c):
+        a = self.a(h, l, c)
+        self.rango.append(a)
+        self.c.append(c)
+        d = a * (2 + a / max(self.rango)) if a else 0  # más lejos cuando el mercado está más movido que en las últimas 50 velas
+        if self.linea is None:
+            self.linea = c - d
+            return
+        if (c - self.linea) * self.lado < 0:
+            self.lado = -self.lado
+            self.linea = c - self.lado * d
+            return self.lado, self.linea
+        if (c - self.c[0]) * self.lado >= 2 * a:
+            d *= 0.6
+        self.linea = max(self.linea * self.lado, (c - self.lado * d) * self.lado) * self.lado
+
+
+REGLAS = {"control": Control, "rup2": Ruptura, "rupmovil": RupturaMovil, "giro": Giro, "alligator": Alligator, "toque": Toque, "tresvelas": TresVelas, "cuatromedias": CuatroMedias, "momentum": Momentum, "cinetico": Cinetico}
 for _r in REGLAS.values():
     for _k, _v in (("meta", 2.0), ("movil", False), ("maximo", AL_DIA), ("fuente", "")):
         if not hasattr(_r, _k):
@@ -693,7 +725,7 @@ class Escalper:
                         self._entrar(k, q, v, x[q], f, mm)
             self.ok, self.error = time.time(), None
             self.guardar()
-        if not en and not self.detalles and not self.sola:  # con la bolsa cerrada y sin detalle guardado, la prueba corre sola una vez
+        if not en and not self.sola and (not self.detalles or set(REGLAS) - set(self.detalles["reglas"])):  # con la bolsa cerrada, la prueba corre sola si falta alguna regla
             self.sola = True
             self.accion("sc_prueba")
         return 5 if en and (abiertas or busca) else 20 if en else 60

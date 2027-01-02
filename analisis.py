@@ -4,6 +4,16 @@ Para añadir uno: url (tal como la mandó el usuario), titulo, veredicto (anadid
 El repositorio es público: aquí no van datos personales ni claves."""
 
 ANALISIS = [
+    {"url": "https://www.instagram.com/reels/DhppW3GOZg-/", "fecha": "2027-01-02", "titulo": "Siete repositorios para Obsidian", "veredicto": "anadido",
+     "que": "Plantillas y herramientas para Obsidian, un programa de notas enlazadas en tu computadora.",
+     "bueno": "La idea de llevar un registro de lo que se decide y por qué.",
+     "malo": "No trae ninguna estrategia ni resultados de trading. Usarlo obliga a aprender otro programa.",
+     "hecho": "En vez de instalar Obsidian, el bot tiene ahora su propia página Diario."},
+    {"url": "https://www.tradingview.com/script/Wh9xxUzY-Kinetic-Trailing-Stop-Targets-ChartPrime/", "fecha": "2027-01-02", "titulo": "Scalping de 15 minutos con un stop que se mueve", "veredicto": "anadido",
+     "que": "Regla de un video de Instagram que usa este indicador. Entra cuando el stop que sigue al precio cambia de lado, de 8:30 a 12:00 de Texas. Meta: dos veces el riesgo.",
+     "bueno": "Tiene horario, stop y meta claros, así que se puede medir.",
+     "malo": "Su autor avisa que los ejemplos son ganadores escogidos y que pocas veces llega a la meta en el día.",
+     "hecho": "Ya compite en Scalping, en papel, con una versión propia de la idea. El indicador original puede dar señales distintas, y aquí se usan QQQ y SPY en vez del Nasdaq directo."},
     {"url": "https://www.instagram.com/reels/DhqLoOZBLCW/", "fecha": "2027-01-02", "titulo": "Una vela al día: rango de 5 minutos, hueco y envolvente", "veredicto": "prueba", "prueba": "vela",
      "que": "Marca la vela de 9:30 a 9:35 de Nueva York. Espera que una vela de 1 minuto rompa con cuerpo y deje un hueco, que el precio vuelva a él y que una vela envolvente confirme. Meta: dos veces el riesgo.",
      "bueno": "Las reglas son claras y opera una sola vez al día, con stop corto. El bot no tenía esta combinación.",

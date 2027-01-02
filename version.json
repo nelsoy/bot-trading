@@ -1,22 +1,23 @@
 {
- "version": "1.33.0",
+ "version": "1.34.0",
  "notas": [
-  "Nueva prueba: zonas de volumen del día anterior, la parte gratis del video que pediste aplicar. Empieza sola en práctica con $100.",
-  "Analizado el enlace de Terminal Zero que guardaste."
+  "Página nueva, Diario: anota sola cada cambio de regla, guarda tu motivo y mide cuánto ganó o perdió después",
+  "Scalping: regla nueva en papel, el cambio de lado del stop que sigue, en velas de 15 minutos"
  ],
  "archivos": {
-  "LEEME.txt": "c5243751c96c5edc2412f81ca76ff16e6aa8c03dcbf78e62d267ca2f6e8a37bb",
+  "LEEME.txt": "0bc5ea784a3e8575808517b1b2f312e3de0a0c8f7074077de9af5a65093ac278",
   "acciones.py": "05c33399398c56d50a9de23acfe367ad316dded151b76ff3be71024af7738557",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "7b78a3397d2aa807a39260bcf66e34c29fa6610a4217233e44f21e3be9dd08a1",
-  "analisis.py": "798958bb4f59440f08854190b930641820d757344438bf5d55c756e0ff549166",
+  "analisis.py": "c019c03a8cbc898863c767bf442213b95b9e134b842fb3ef8a5c748ed34ec0d2",
   "apertura.py": "492feeb5f636eed46bb2ea6412e4fcf1c1ae81627d0be3a5bc4a55eb9afa86bb",
   "avisos.py": "02d1c58123db751981e7ea502ac7943b4049bfe9bc74b476a287c408c0ba6553",
-  "bot.py": "08b09d9e1c49fcc97b21a32dfd554128ab264cbcda61e60769bec0f91acfa802",
+  "bot.py": "ca7ab4673c8078ca059322f0da001d8b270ff07498869790944177318ad7da82",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
   "daytrading.py": "821b6deedd4d733c1c3c3bd1993bc17d77a45b2720c696a0950b896c16ac488b",
+  "diario.py": "b2e5ac8992eaf27c9ca6959c9468c17e26bbefa72a02769e39bafc24f3387866",
   "enlaces.py": "7c18d4553698bb939707f7bc47c8202233499674a6c466ef84782242818f7ece",
-  "escalper.py": "ece24504a79f9ec836ef86134b8c28554b39d9bccc8cf91b6178ece6e51087d6",
+  "escalper.py": "353172569e525333435b03f3b1950d2767cfc2f9a830d7d8b7a96c3f9c381fcb",
   "intradia.py": "9f6b64c0e7dc652060421b9749a1c145b6a0a0c9a71640ff6e84194c63ab5006",
   "investigador.py": "815a17e1072d14bc76013ae99cab7f258e4ac8d9d3f7cc2c3afa51ef0c3c10fa",
   "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
@@ -41,6 +42,6 @@
   "volumen.py": "97cd0eaba47a79f568e676eb6f5bb7a6a516df5711e7115c37cb476c45c44534",
   "web/fuentes.html": "f78bd402939c2f63cc4df670799199bab13e7f354504d816e7141a75f9b482a4",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "2d7b93d224c1ae7f53edc18539c753ecb8648187d477c743fc515b4ea238858d"
+  "web/index.html": "126eb5e7c7771435598af9de17bdec4f2bfa122d978889281bb4d910a4f29cab"
  }
 }
