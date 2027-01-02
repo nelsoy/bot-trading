@@ -1,38 +1,39 @@
 {
- "version": "1.27.0",
+ "version": "1.28.0",
  "notas": [
-  "Inicio nuevo: tu dinero, una gráfica con los días que más lo movieron y cada cuenta en una línea",
-  "Mis cuentas, Todo: toca una compra y te explica por qué la hizo, cómo va y cuándo la vendería",
-  "Fondo blanco, con un botón para pasarlo a oscuro"
+  "Empezar de nuevo: todas las cuentas con la cantidad que elijas, y lo anterior queda guardado en Tus prácticas anteriores",
+  "Inicio más claro: cada cuenta con su riesgo, cuánto puedes perder o ganar y cuándo sabrás si funciona",
+  "Acepta cuentas pequeñas, desde 50 dólares"
  ],
  "archivos": {
-  "LEEME.txt": "9d51ccca7f78be82dd8ed7e4ec5d4fc79f151165d51de6422ac61fb88d80040e",
-  "acciones.py": "d8f0d28d972b475cfd6b222980f5949023b8930d165a55609556ba6d49a4e2ec",
+  "LEEME.txt": "88a22079e2aab0bc8e6d6f7bbf650befa634f340c57ef526bb521d3ef6f1c8c5",
+  "acciones.py": "05c33399398c56d50a9de23acfe367ad316dded151b76ff3be71024af7738557",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "4ca004ffd17b94d67edabf65d59cf29a8621bf256696bece43c535f861383d25",
   "apertura.py": "492feeb5f636eed46bb2ea6412e4fcf1c1ae81627d0be3a5bc4a55eb9afa86bb",
   "avisos.py": "02d1c58123db751981e7ea502ac7943b4049bfe9bc74b476a287c408c0ba6553",
-  "bot.py": "818c149e581b1fca99452810f9083577b010895c62cb8f5ce6f276ce13f5e4d3",
+  "bot.py": "dc79d8b3c44e570b79429cdfe1871d22d775a85ce72a35fc492608777befc26b",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
-  "daytrading.py": "24ac1e9bedd48c2993ebc9edcc3a36cbb0ffd522cacb214b82ee329a9adc8bed",
-  "escalper.py": "bb643caaefe74b5b65b2ca6c500d38657e93b5b85c0a0c54c81fbcd42d4b928f",
+  "daytrading.py": "821b6deedd4d733c1c3c3bd1993bc17d77a45b2720c696a0950b896c16ac488b",
+  "escalper.py": "ece24504a79f9ec836ef86134b8c28554b39d9bccc8cf91b6178ece6e51087d6",
   "investigador.py": "27416324a46942fbac0a84562228f2b38e135bd9be3cfb90b10f58ea1e15320f",
   "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
-  "motor.py": "2a539cfa128b9236a0a6bec4c7316c264891ab53d50a0fd4f71f2dc97cc1b331",
-  "noticias.py": "1116cc35dcd318669b7803529f6583ec8afe750864b9f405125a6c5c8dde7fab",
-  "opciones.py": "7a6efac2c65f0559280413ce17340647e7b59f6c5e230dc3d4f3ddb60c8b6878",
+  "motor.py": "e2bf68394314d160e8ce7cee900c89ce67920b0ddc537488f1447f484730c407",
+  "noticias.py": "f1b7e855cb8c49c3c31bc4d241e149bf802bc7b11cf45cb4da5b7008bad577e2",
+  "opciones.py": "b0d07e74cac35e17acfc37ae5c36e0fecd07906710b7fcf2e9cba4db9b78f89a",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "rango_ny.py": "4e1ab1bebcb90bc1d670a6cb22260ca939b96e93a2e4ab57577c233f7d857e95",
+  "reinicio.py": "8db0957e5ffd9bfcea99e7a3aab6a819f29a1a45ce7deb5121c477568b29bbb8",
   "resultados.py": "6481811aeeb7796841d6deb038e2592462be6cecdf1e525d11c23cdccefc74e4",
   "ruido.py": "9c8516d8e083d712fe515350a441991518b9549d36cfa4dfb49870e73bba776e",
   "salidas.py": "0e2cda3ab7fea9d5811328740f0c574c31024203b38d895c15de61cccf1ed558",
   "scalping.py": "7cb4a4dadb33b44ce36b19b931a01d8dda66f0565191717eee86add8ecb04485",
-  "simulador.py": "22784e115ac9828eab6a9890632fabd7539c3a6d118b54d362781cec2e18c6a6",
+  "simulador.py": "bc3a29fdd63a6fc5d0f646ea7ba44894df752baf88b3490ff77983e5b0a39667",
   "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
   "torneo.py": "b886899a61b496f6da30107f670575dc59187c37c080b1583b429e106edb96c9",
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
   "web/fuentes.html": "f78bd402939c2f63cc4df670799199bab13e7f354504d816e7141a75f9b482a4",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "c25b89551e26f91a6ac5e365efb0f36fb1fd167629d45a712d06e0de591895e0"
+  "web/index.html": "7c81701181f06afbd40c8bd7d9f62db384bee6c1b250d3cd54a2c4551804bf73"
  }
 }

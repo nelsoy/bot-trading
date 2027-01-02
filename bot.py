@@ -32,7 +32,7 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, avisos, Acciones, DayTrading, Escalper, Investigador, Maquina, Noticias, Opciones, Resultados, Simulador, Telefono
+    global actualizar, avisos, Acciones, DayTrading, Escalper, Investigador, Maquina, Noticias, Opciones, Reinicio, Resultados, Simulador, Telefono
     import actualizar
     import avisos
     from acciones import Acciones
@@ -42,6 +42,7 @@ def _modulos():
     from maquina import Maquina
     from noticias import Noticias
     from opciones import Opciones
+    from reinicio import Reinicio
     from resultados import Resultados
     from simulador import Simulador
     from telefono import Telefono
@@ -97,7 +98,7 @@ class Panel(BaseHTTPRequestHandler):
             return self._enviar(200, pagina.encode(), "text/html; charset=utf-8")
         if self.path == "/api/estado" and self._permitido():
             c, o, a = SIM.estado(), OPC.estado(), ACC.estado()
-            return self._enviar(200, {**c, "op": o, "ac": a, "dt": DAY.estado(), "sc": ESC.estado(), "avisos": avisos.juntar(c, o, a, c["cfg"], NOT.alertas() + DAY.avisos()), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
+            return self._enviar(200, {**c, "op": o, "ac": a, "dt": DAY.estado(), "sc": ESC.estado(), "etapas": REI.etapas[-6:], "cuentan": REI.cuentan(), "avisos": avisos.juntar(c, o, a, c["cfg"], NOT.alertas() + DAY.avisos()), "tel": {"estado": "remoto"} if self._remoto() else TEL.e})
         if self.path.startswith("/api/grafico?") and self._permitido():
             q = parse_qs(urlsplit(self.path).query)
             try:
@@ -146,6 +147,8 @@ class Panel(BaseHTTPRequestHandler):
                 if self._remoto():
                     raise ValueError("eso solo se cambia desde la PC")
                 TEL.conectar() if d["accion"] == "tel_conectar" else TEL.quitar()
+            elif d.get("accion") == "todo_cero":
+                REI.todo(d.get("capital"))
             elif str(d.get("accion")).startswith("op_"):
                 if self._remoto() and d["accion"] in ("op_claves", "op_desconectar"):
                     raise ValueError("eso solo se cambia desde la PC")
@@ -204,6 +207,7 @@ if __name__ == "__main__":
     DAY = insistir(lambda: DayTrading(os.path.join(AQUI, "datos_bot"), OPC))
     threading.Thread(target=DAY.ciclo, daemon=True).start()
     ESC = insistir(lambda: Escalper(os.path.join(AQUI, "datos_bot"), OPC, DAY))
+    REI = insistir(lambda: Reinicio(os.path.join(AQUI, "datos_bot"), SIM, ACC, OPC, DAY, ESC))
     threading.Thread(target=ESC.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()
     threading.Thread(target=Maquina(OPC, ACC).ciclo, daemon=True).start()

@@ -518,9 +518,16 @@ class Escalper:
     def _arch_det(self):
         return os.path.join(self.carpeta, "escalper_prueba.json")
 
-    @staticmethod
-    def _nueva():
-        return {"saldo": CAPITAL, "pico": CAPITAL, "freno": False, "pos": {}, "operaciones": []}
+    def _nueva(self):
+        c = self.e.get("capital", CAPITAL)
+        return {"saldo": c, "pico": c, "freno": False, "pos": {}, "operaciones": []}
+
+    def reiniciar(self, capital):
+        """Cuenta nueva con otro capital. Lo ya cerrado pasa a "previas", que solo se usa para medir si las reglas aciertan."""
+        e = self.e
+        e["capital"] = capital
+        e["cuentas"] = {k: {**self._nueva(), "previas": a.get("previas", []) + a["operaciones"]} for k, a in e["cuentas"].items()}
+        e["eventos"] = []
 
     def guardar(self):
         with self.lock:
@@ -839,7 +846,7 @@ class Escalper:
             raise ValueError("variante desconocida")
         d = self.detalles
         with self.lock:
-            a, viva, s = self.e["cuentas"][k], [], CAPITAL
+            a, viva, s = self.e["cuentas"][k], [], self.e.get("capital", CAPITAL)
             for o in a["operaciones"]:
                 s += o["neto"]
                 viva.append([o["salida"], round(s, 2)])
@@ -849,7 +856,7 @@ class Escalper:
         with self.lock:
             pr, filas, ops, vivo = self.e["prueba"], [], [], {}
             for k, a in self.e["cuentas"].items():
-                vivo[k] = tramo([(o["f"], o["veces"], o["cambio"], o["filtro"]) for o in a["operaciones"]])
+                vivo[k] = tramo([(o["f"], o["veces"], o["cambio"], o["filtro"]) for o in a.get("previas", []) + a["operaciones"]])
             for k, r in REGLAS.items():
                 a, h = self.e["cuentas"][k], pr and pr["reglas"].get(k)
                 peor = min(h["antes"].get("media", -9), h["reciente"].get("media", -9)) if h else None
@@ -863,12 +870,12 @@ class Escalper:
                               "freno": a["freno"], "vivo": vivo[k], "prueba": h, "falta": falta, "peor": peor,
                               "pos": [{**p, "sim": s, "neto": p["usd"] * rinde(p, p["ultimo"])} for s, p in a["pos"].items()]})
                 ops += [{**o, "nombre": r.nombre} for o in a["operaciones"][-30:]]
-            curva, total = [], CAPITAL * len(filas)
+            curva, total = [], self.e.get("capital", CAPITAL) * len(filas)
             for o in sorted((o for a in self.e["cuentas"].values() for o in a["operaciones"]), key=lambda o: o["salida"]):
                 total += o["neto"]
                 curva.append([o["salida"], round(total, 2)])
             filas.sort(key=lambda x: (x["id"] != "control", -(x["peor"] or 0)))  # el control arriba; luego, la que mejor aguantó en su peor etapa
             d = self.day.reloj
-            return {"conectada": bool(self.opc.api), "activo": self.e["activo"], "capital": CAPITAL, "costo": COSTO * 100, "necesita": NECESITA, "filas": filas, "curva": curva[-400:],
+            return {"conectada": bool(self.opc.api), "activo": self.e["activo"], "capital": self.e.get("capital", CAPITAL), "costo": COSTO * 100, "necesita": NECESITA, "filas": filas, "curva": curva[-400:],
                     "operaciones": sorted(ops, key=lambda o: -o["salida"])[:40], "eventos": self.e["eventos"][:10], "avance": self.prueba.get("avance"), "falla": self.prueba.get("error"),
                     "probada": pr and {"t": pr["t"], "dias": pr["dias"]}, "error": self.error, "ok": self.ok, "abierto": bool(d and d["is_open"])}

@@ -8,11 +8,12 @@ DATOS = os.environ.get("BOT_ALPACA", "https://data.alpaca.markets")
 RELOJ = os.environ.get("BOT_ALPACA", "https://paper-api.alpaca.markets")
 POR_DEFECTO = {"perfil": "prudente", "simbolos": ["SPY", "AAPL", "MSFT", "NVDA"], "capital": 5000.0, "prima_pct": 20.0, "max_abiertas": 3.0, "stop_pct": 50.0,
                "meta_pct": 100.0, "salir_dias": 21.0, "comision": 0.65, "caida_max_pct": 25.0, "perder_pct": 0.0}
-RANGOS = {"capital": (500, 1e6), "prima_pct": (2, 50), "max_abiertas": (1, 8), "stop_pct": (10, 90), "meta_pct": (10, 500),
+RANGOS = {"capital": (50, 1e6), "prima_pct": (2, 100), "max_abiertas": (1, 8), "stop_pct": (10, 90), "meta_pct": (10, 500),
           "salir_dias": (1, 28), "comision": (0, 5), "caida_max_pct": (5, 60), "perder_pct": (0, 20)}
 DESCRIPCION = ("Compra una call cuando la acción cierra sobre su máximo de 20 días y su media de 50, y una put cuando cierra bajo su mínimo "
                "de 20 días y su media de 50. Busca contratos que venzan en unos 45 días. Vende al llegar al stop o a la meta, si la acción "
                "gira (extremo de 10 días en contra) o cuando quedan pocos días.")
+CHICA = 500.0  # dólares: por debajo, las opciones van de una en una y con toda la cuenta
 OCC = re.compile(r"([A-Z]{1,6})(\d{6})([CP])(\d{8})")
 
 
@@ -207,6 +208,18 @@ class Opciones:
     def _nuevo(self, cfg):
         return {"cfg": cfg, "activo": False, "efectivo": cfg["capital"], "posiciones": {}, "operaciones": [], "curva": [],
                 "pico": cfg["capital"], "freno": None, "vistas": {}, "eventos": []}
+
+    def reiniciar(self, capital):
+        """Cuenta nueva con otro capital. Lo ya cerrado pasa a "previas", que solo se usa para medir si las reglas aciertan."""
+        e = self.e
+        cfg = {**e["cfg"], "capital": capital}
+        if capital < CHICA:  # un contrato no se puede partir: con poco dinero, solo cabe uno a la vez
+            cfg.update(prima_pct=100.0, max_abiertas=1.0)
+        elif e["cfg"]["capital"] < CHICA:
+            cfg.update({k: agresivo.AJUSTES["opciones"][cfg["perfil"]][k] for k in ("prima_pct", "max_abiertas")})
+        self.e = {**self._nuevo(cfg), "activo": e["activo"], "previas": e.get("previas", []) + e["operaciones"]}
+        self.prop.clear()
+        self.intentos.clear()
 
     def guardar(self):
         tmp = self.archivo + ".tmp"
@@ -657,7 +670,7 @@ class Opciones:
     def _medida(self):
         """Resultado de las operaciones cerradas según lo cara que estaba la prima al comprar."""
         g = {}
-        for o in self.e["operaciones"]:
+        for o in self.e.get("previas", []) + self.e["operaciones"]:
             if o.get("prima"):
                 x = g.setdefault(o["prima"]["op"], [0, 0, 0.0])
                 x[0], x[1], x[2] = x[0] + 1, x[1] + (o["neto"] > 0), x[2] + o["neto"]
@@ -673,7 +686,7 @@ class Opciones:
             hoy = self._hoy() if self.reloj else str(date.today())
             pos = [{**p, **partes(k), "contrato": k, "nombre": self._nombre(k), "dias": dias(partes(k)["vence"], hoy), "vale": p["n"] * 100 * p["bid"], "resultado": self.resultados.proximo(partes(k)["sim"]) if self.resultados else None,
                     "neto": p["n"] * (100 * p["bid"] - com) - p["costo"] - p["com"]} for k, p in e["posiciones"].items()]
-            return {"conectada": bool(self.api), "vigila": agresivo.LISTA if e["cfg"]["perfil"] != "prudente" else None, "medida": self._medida(), "maquina": maquina.medida(ops, lambda x: 100 * x["neto"] / x["costo"]), "resultados": self.resultados.resumen() if self.resultados else None, "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": {"agresivo": agresivo.DESC_OPC, "trader": agresivo.DESC_TRA}.get(e["cfg"]["perfil"], DESCRIPCION), "activo": e["activo"], "freno": e["freno"],
+            return {"conectada": bool(self.api), "vigila": agresivo.LISTA if e["cfg"]["perfil"] != "prudente" else None, "medida": self._medida(), "maquina": maquina.medida(e.get("previas", []) + ops, lambda x: 100 * x["neto"] / x["costo"]), "resultados": self.resultados.resumen() if self.resultados else None, "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": {"agresivo": agresivo.DESC_OPC, "trader": agresivo.DESC_TRA}.get(e["cfg"]["perfil"], DESCRIPCION), "activo": e["activo"], "freno": e["freno"],
                     "valor": val, "efectivo": e["efectivo"], "caida_max": caida, "comisiones": sum(o["comisiones"] for o in ops) + sum(p["com"] for p in pos),
                     "ops_total": len(ops), "ganadas": sum(o["neto"] > 0 for o in ops), "posiciones": pos, "operaciones": ops[-50:][::-1],
                     "curva": e["curva"][::paso] + [[time.time(), val]], "eventos": e["eventos"][:12], "cot": self.cot, "error": self.error,

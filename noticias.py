@@ -237,7 +237,7 @@ class Noticias:
         fuertes = [{"sim": CRIPTO.get(s, s), **self.para(s)} for s in sims]
         mueve = [{"sim": s, "pct": x, **self.para(s)} for s in self.opc.vigilados() for x in [self.cambio(s)] if x is not None and abs(x) >= MUEVE]
         g = {}
-        for o in self.opc.e["operaciones"] + self.acc.e["operaciones"]:
+        for o in [y for c in (self.opc.e, self.acc.e) for y in c.get("previas", []) + c["operaciones"]]:
             if o.get("noticia"):
                 x = g.setdefault(o["noticia"]["op"], [0, 0, 0.0])
                 x[0], x[1], x[2] = x[0] + 1, x[1] + (o["neto"] > 0), x[2] + o["neto"]

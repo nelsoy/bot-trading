@@ -14,6 +14,9 @@ INICIO
 La página Inicio muestra tu dinero de práctica, una gráfica con los días que más lo movieron y qué hace cada cuenta.
 En Mis cuentas, Todo, toca cualquier compra para ver por qué la hizo, cómo va y cuándo la vendería.
 El botón "Oscuro" o "Claro" cambia el color del fondo.
+Al final de Inicio, "Empezar de nuevo con otra cantidad" pone todas las cuentas simuladas en la misma cantidad.
+Lo anterior queda en "Tus prácticas anteriores" y en una carpeta practica-fecha dentro de datos_bot.
+Con menos de $500, Opciones compra un solo contrato a la vez y puede poner casi toda la cuenta en él.
 
 QUÉ HACE
 - Lee precios públicos de Coinbase de BTC, ETH y SOL. No pide cuenta ni claves.

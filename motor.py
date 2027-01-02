@@ -119,6 +119,9 @@ def lineas(nombre, velas):
                                 f"Precio sobre la media de 200 ({m[-1]:,.2f}): {'cumplido' if x > m[-1] else 'no cumplido'}"]
 
 
+MINIMO = 5.0  # dólares: compra más pequeña que se simula
+
+
 def tamano(capital, efectivo, precio, stop, cfg):
     """Dólares a comprar: arriesga riesgo_pct del capital hasta el stop, con tope por posición."""
     dist = (precio - stop) / precio
@@ -154,7 +157,7 @@ def probar(velas, sen, cfg, ini, fin):
                 p = o * (1 + des)
                 stop = p - cfg["stop_atr"] * at[i - 1]
                 usd = tamano(efectivo, efectivo, p, stop, cfg) if stop > 0 else 0
-                if usd >= 10:
+                if usd >= MINIMO:
                     f = usd * com
                     efectivo -= usd + f
                     comis += f

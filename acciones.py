@@ -28,6 +28,11 @@ class Acciones:
         return {"cfg": cfg, "activo": False, "efectivo": cfg["capital"], "posiciones": {}, "operaciones": [], "curva": [],
                 "pico": cfg["capital"], "freno": None, "vistas": {}, "eventos": []}
 
+    def reiniciar(self, capital):
+        """Cuenta nueva con otro capital. Lo ya cerrado pasa a "previas", que solo se usa para medir si las reglas aciertan."""
+        e = self.e
+        self.e = {**self._nuevo({**e["cfg"], "capital": capital}), "activo": e["activo"], "previas": e.get("previas", []) + e["operaciones"]}
+
     def guardar(self):
         tmp = self.archivo + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -63,7 +68,7 @@ class Acciones:
 
     def _comprar(self, s, motivo):
         precio, stop, usd = self._calculo(s)
-        if usd < 10:
+        if usd < motor.MINIMO:
             raise ValueError("no queda dinero simulado para otra compra")
         nota = self.opc.noticias
         if nota and motivo != "a mano":
@@ -245,7 +250,7 @@ class Acciones:
             p, man = self.e["posiciones"].get(sim), None
             if not p and not self.e["freno"] and len(self.e["posiciones"]) < self.e["cfg"]["max_abiertas"]:
                 _, stop, usd = self._calculo(sim)
-                man = {"usd": usd, "stop": stop} if usd >= 10 else None
+                man = {"usd": usd, "stop": stop} if usd >= motor.MINIMO else None
             m = [y for o in self.e["operaciones"] if o["accion"] == sim for y in ([o["entrada"], o["p_entrada"], "c"], [o["salida"], o["p_salida"], "v"])]
             m += [[p["t"], p["precio"], "c"]] if p else []
             l = g["lineas"]
@@ -267,7 +272,7 @@ class Acciones:
                 pico = max(pico, v)
                 caida = max(caida, (pico - v) / pico * 100)
             des = 1 - e["cfg"]["deslizamiento_pct"] / 100
-            return {"conectada": bool(o.api), "maquina": maquina.medida(ops, lambda x: 100 * x["neto"] / x["usd"]), "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": agresivo.DESC_ACC if e["cfg"]["perfil"] == "agresivo" else DESCRIPCION, "activo": e["activo"], "freno": e["freno"],
+            return {"conectada": bool(o.api), "maquina": maquina.medida(e.get("previas", []) + ops, lambda x: 100 * x["neto"] / x["usd"]), "cfg": e["cfg"], "rangos": RANGOS, "ver": self.a_la_vista(), "descripcion": agresivo.DESC_ACC if e["cfg"]["perfil"] == "agresivo" else DESCRIPCION, "activo": e["activo"], "freno": e["freno"],
                     "valor": val, "efectivo": e["efectivo"], "caida_max": caida, "comisiones": 0, "ops_total": len(ops),
                     "ganadas": sum(x["neto"] > 0 for x in ops), "operaciones": ops[-50:][::-1],
                     "posiciones": [{**p, "sim": s, "neto": p["cant"] * p["ultimo"] * des - p["usd"]} for s, p in e["posiciones"].items()],

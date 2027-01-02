@@ -64,6 +64,11 @@ class Simulador:
                 "curva": [], "pico": cfg["capital"], "dia": None, "valor_dia": cfg["capital"],
                 "vistas": {}, "freno": None, "eventos": [], "pendientes": {}}
 
+    def reiniciar(self, capital):
+        """Cuenta nueva con otro capital. Lo ya cerrado pasa a "previas", que solo se usa para medir si las reglas aciertan."""
+        e = self.e
+        self.e = {**self._nuevo({**e["cfg"], "capital": capital}), "activo": e["activo"], "vistas": e["vistas"], "previas": e.get("previas", []) + e["operaciones"]}
+
     def guardar(self):
         tmp = self.archivo + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -164,16 +169,16 @@ class Simulador:
                 precio, stop, usd = self._calculo(par, self._atr(par))
                 com = self.e["cfg"]["comision_pct"] / 100
                 empate = precio * (1 + com) / ((1 - com) * (1 - self.e["cfg"]["deslizamiento_pct"] / 100))
-                return {"usd": usd, "stop": stop, "com": usd * com, "empate": empate} if usd >= 10 else None
+                return {"usd": usd, "stop": stop, "com": usd * com, "empate": empate} if usd >= motor.MINIMO else None
         except (ValueError, IndexError):
             return None
 
     def _comprar(self, par, atr, mano=False, limite=None):
         e, c, q = self.e, self.e["cfg"], self.cot[par]
         precio, stop, usd = self._calculo(par, atr, limite)
-        if usd < 10 and mano:
+        if usd < motor.MINIMO and mano:
             raise ValueError("no queda dinero simulado para otra compra")
-        if usd < 10:
+        if usd < motor.MINIMO:
             self.evento(f"Señal en {par}, pero el tamaño permitido es menor de 10 $")
             return
         com = usd * c["comision_espera_pct" if limite else "comision_pct"] / 100

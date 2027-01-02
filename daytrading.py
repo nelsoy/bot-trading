@@ -33,6 +33,11 @@ class DayTrading:
     def _nuevo(capital):
         return {"capital": capital, "activo": True, "saldo": capital, "pico": capital, "freno": False, "pos": None, "operaciones": [], "curva": [], "eventos": [], "dia": None, "compara": []}
 
+    def reiniciar(self, capital):
+        """Cuenta nueva con otro capital. Lo ya cerrado pasa a "previas", que solo se usa para medir si las reglas aciertan."""
+        e = self.e
+        self.e = {**self._nuevo(capital), "activo": e["activo"], "dia": e["dia"], "compara": e["compara"], "previas": e.get("previas", []) + e["operaciones"]}
+
     def guardar(self):
         with open(self.archivo + ".tmp", "w", encoding="utf-8") as f:
             json.dump(self.e, f, ensure_ascii=False)
