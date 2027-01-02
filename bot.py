@@ -32,17 +32,19 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, avisos, Acciones, DayTrading, Enlaces, Escalper, Investigador, Maquina, Noticias, Opciones, Reinicio, Resultados, Simulador, Telefono
+    global actualizar, avisos, Acciones, DayTrading, Enlaces, Escalper, INTRADIA, Investigador, Maquina, Noticias, Opciones, Practicas, Reinicio, Resultados, Simulador, Telefono
     import actualizar
     import avisos
     from acciones import Acciones
     from daytrading import DayTrading
     from enlaces import Enlaces
+    from investigador import INTRADIA
     from escalper import Escalper
     from investigador import Investigador
     from maquina import Maquina
     from noticias import Noticias
     from opciones import Opciones
+    from practicas import Practicas
     from reinicio import Reinicio
     from resultados import Resultados
     from simulador import Simulador
@@ -124,7 +126,7 @@ class Panel(BaseHTTPRequestHandler):
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
         if self.path == "/api/enlaces" and self._permitido():
-            return self._enviar(200, {**ENL.resumen(), "pruebas": {"oro": INV.e.get("oro")}})
+            return self._enviar(200, {**ENL.resumen(), "pruebas": INV.e.get("intradia", {}), "practicas": PRA.resumen(), "falla": PRA.error})
         if self.path == "/api/noticias" and self._permitido():
             return self._enviar(200, NOT.resumen())
         if self.path.startswith("/api/pruebas") and self._permitido():
@@ -150,6 +152,8 @@ class Panel(BaseHTTPRequestHandler):
                 if self._remoto():
                     raise ValueError("eso solo se cambia desde la PC")
                 TEL.conectar() if d["accion"] == "tel_conectar" else TEL.quitar()
+            elif d.get("accion") == "en_aplicar":
+                PRA.poner(d.get("prueba"), bool(d.get("si")))
             elif str(d.get("accion")).startswith("en_"):
                 ENL.accion(d["accion"], d, self._remoto())
             elif d.get("accion") == "todo_cero":
@@ -214,6 +218,8 @@ if __name__ == "__main__":
     threading.Thread(target=DAY.ciclo, daemon=True).start()
     ESC = insistir(lambda: Escalper(os.path.join(AQUI, "datos_bot"), OPC, DAY))
     ENL = insistir(lambda: Enlaces(os.path.join(AQUI, "datos_bot")))
+    PRA = Practicas(ENL, INTRADIA, lambda: OPC.api)
+    threading.Thread(target=PRA.ciclo, daemon=True).start()
     REI = insistir(lambda: Reinicio(os.path.join(AQUI, "datos_bot"), SIM, ACC, OPC, DAY, ESC))
     threading.Thread(target=ESC.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()

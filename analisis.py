@@ -4,6 +4,21 @@ Para añadir uno: url (tal como la mandó el usuario), titulo, veredicto (anadid
 El repositorio es público: aquí no van datos personales ni claves."""
 
 ANALISIS = [
+    {"url": "https://www.instagram.com/reels/DhqLoOZBLCW/", "fecha": "2027-01-02", "titulo": "Una vela al día: rango de 5 minutos, hueco y envolvente", "veredicto": "prueba", "prueba": "vela",
+     "que": "Marca la vela de 9:30 a 9:35 de Nueva York. Espera que una vela de 1 minuto rompa con cuerpo y deje un hueco, que el precio vuelva a él y que una vela envolvente confirme. Meta: dos veces el riesgo.",
+     "bueno": "Las reglas son claras y opera una sola vez al día, con stop corto. El bot no tenía esta combinación.",
+     "malo": "Enseña certificados de cuentas de fondeo, no un historial de resultados. La estrategia completa se pide por mensaje.",
+     "hecho": "Se añadió como prueba con seis años de precios, en Pruebas, Bolsa."},
+    {"url": "https://www.instagram.com/reel/DhnQsv0qao3/", "fecha": "2027-01-02", "titulo": "Market Lab, 23 estrategias de varios días", "veredicto": "anadido",
+     "que": "Panel libre para la bolsa de India que prueba 23 estrategias con cinco años de precios.",
+     "bueno": "Su código está abierto y trae dos ideas que al bot le faltaban: comprar cuando el precio retrocede a su media, y comprar cuando sale de unos días muy apretados cerca de su máximo.",
+     "malo": "Está hecho para acciones de India. Casi todo lo demás ya lo tenía el bot, y sus resultados no aplican a otras bolsas.",
+     "hecho": "Esas dos ideas, escritas desde cero, ya compiten en la búsqueda de estrategias de Pruebas. Solo llegarán a tus cuentas si aprueban y tú las eliges."},
+    {"url": "https://www.instagram.com/reels/DgXUw_dzx9X/", "fecha": "2027-01-02", "titulo": "Wickline, gráficos gratis", "veredicto": "no",
+     "que": "Programa libre de gráficos con indicadores, alertas, cadenas de opciones y cuenta de práctica.",
+     "bueno": "Sirve para mirar gráficos sin pagar. También deja repasar el pasado vela a vela.",
+     "malo": "No trae estrategias ni resultados. El bot ya tiene gráficos, repaso y práctica con dinero simulado.",
+     "hecho": "Nada que añadir al bot."},
     {"url": "https://www.instagram.com/reels/DgWXXYPxyXV/", "fecha": "2027-01-02", "titulo": "Tres preguntas antes de operar: perfil de volumen", "veredicto": "idea",
      "que": "Método para el Nasdaq: primero hacia dónde va el mercado, luego en qué zonas operar y al final cuándo entrar. Las zonas salen de los precios donde más se negoció el día anterior.",
      "bueno": "El bot no tiene zonas por volumen y se pueden calcular gratis con los precios que ya descarga. También sirve su regla de no operar si el precio no llega a la zona.",

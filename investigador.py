@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, apertura, datos, motor, oro, rango_ny, repetido, ruido, salidas, torneo
+import agresivo, apertura, datos, intradia, motor, oro, rango_ny, repetido, ruido, salidas, torneo, vela
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -22,8 +22,11 @@ ESPACIO = {
     "macd": {"r": [8, 12, 19], "l": [21, 26, 39], "media": [50, 100, 200]},
     "bloque": {"k": [1.5, 2, 3, 4], "meta": [1.5, 2, 3], "media": [0, 50, 200]},
     "meridian": {"n": [4, 6, 8, 12, 20], "ent": [0.5, 1, 1.5], "media": [0, 50, 100, 200], "stop": [0, 8, 12]},
+    "retroceso": {"n": [10, 20, 50], "k": [1, 2, 3], "media": [100, 200]},
+    "contraccion": {"n": [5, 10, 15], "ancho": [2.5, 3.5, 4.5], "cerca": [5, 10, 20], "k": [2, 3, 4]},
     "rotacion": {"n": [60, 90, 120, 180, 250], "top": [1, 2, 3, 4]},
 }
+INTRADIA = {"vela": vela, "oro": oro}  # estrategias de un día sacadas de videos
 SOLO = {"rotacion": "Bolsa"}  # familias que solo se prueban en un mercado
 COMUN = {"vol": [0, 15, 25, 40], "reg": [0, 1]}
 ACTUAL = {"Cripto": {"fam": "ruptura", "marco": "6h", "ent": 48, "sal": 24, "media": 200, "k": 3, "vol": 0, "reg": 0},
@@ -34,7 +37,8 @@ SEMILLAS = [{"fam": "ruptura", "ent": 20, "sal": 10, "media": 0, "k": 2}, {"fam"
             {"fam": "impulso", "n": 90}, {"fam": "bandas", "n": 20, "k": 2}, {"fam": "rebote", "n": 2, "bajo": 10, "sale": 5, "media": 200},
             {"fam": "apreton", "n": 20, "kc": 1.5, "sale": 20}, {"fam": "bloque", "k": 2, "meta": 2, "media": 0},
             {"fam": "hueco", "k": 1.2, "meta": 2, "media": 0}, {"fam": "triangulo", "n": 24, "sale": 20}, {"fam": "macd", "r": 12, "l": 26, "media": 200},
-            {"fam": "meridian", "n": 6, "ent": 1, "media": 50, "stop": 8}, {"fam": "rotacion", "n": 90, "top": 3}, {"fam": "rotacion", "n": 250, "top": 3}]
+            {"fam": "meridian", "n": 6, "ent": 1, "media": 50, "stop": 8}, {"fam": "rotacion", "n": 90, "top": 3}, {"fam": "rotacion", "n": 250, "top": 3},
+            {"fam": "retroceso", "n": 20, "k": 2, "media": 200}, {"fam": "contraccion", "n": 10, "ancho": 3.5, "cerca": 10, "k": 3}]
 GUIA = {"Cripto": "BTC-USD", "Bolsa": "SPY"}
 
 
@@ -51,6 +55,8 @@ def nombre(p):
          "hueco": lambda: f"Fair Value Gap de {p['k']} ATR, meta {p['meta']} veces" + (f", media {p['media']}" if p["media"] else ""),
          "triangulo": lambda: f"Triángulo de {p['n']} velas, sale en media {p['sale']}", "macd": lambda: f"MACD {p['r']}/{p['l']} sobre media {p['media']}",
          "meridian": lambda: f"Meridian de {p['n']} velas, entra en {p['ent']}" + (f", media {p['media']}" if p["media"] else "") + (f", stop {p['stop']} %" if p["stop"] else ""),
+         "retroceso": lambda: f"Retroceso a la media {p['n']}, sale a {p['k']} ATR, filtro {p['media']}",
+         "contraccion": lambda: f"Contracción de {p['n']} velas bajo {p['ancho']} ATR, a {p['cerca']} % del máximo, sale a {p['k']} ATR",
          "rotacion": lambda: f"Rotación mensual, los {p['top']} más fuertes en {p['n']} días" if p["top"] > 1 else f"Rotación mensual, el más fuerte en {p['n']} días",
          "bloque": lambda: f"Order block de {p['k']} ATR, meta {p['meta']} veces" + (f", media {p['media']}" if p["media"] else "")}[p["fam"]]()
     return t + (", velas de 6 h" if p["marco"] == "6h" else ", velas de 1 día") + (f", riesgo {p['vol']} %" if p["vol"] else "") + (", solo con mercado al alza" if p["reg"] else "")
@@ -136,6 +142,29 @@ def zonas(v, k, meta, media, busca):
     return w
 
 
+def retroceso(v, n, k, media):
+    """Con tendencia al alza, compra cuando el precio baja a tocar su media corta y cierra otra vez por encima. Idea: Market Lab."""
+    c, a = [b[4] for b in v], motor.atr(v)
+    m, l = torneo.ema(c, n), torneo.sma(c, media)
+    return torneo.estados(len(c), lambda i: l[i] is not None and c[i] > l[i] and m[i] > l[i] and v[i][3] <= m[i] < c[i] and c[i] > v[i][1], lambda i: c[i] < m[i] - k * a[i])
+
+
+def contraccion(v, n, ancho, cerca, k):
+    """Cerca de su máximo de un año el precio se aprieta unos días; compra si sale hacia arriba. Idea: el VCP de Market Lab."""
+    a, hi, lo, ano = motor.atr(v), torneo.canal(v, n, 2, max), torneo.canal(v, n, 3, min), torneo.canal(v, 250, 2, max)
+    w, techo = [], None
+    for i, b in enumerate(v):
+        c = b[4]
+        if techo is not None:
+            techo = max(techo, c)
+            if c < techo - k * a[i]:
+                techo = None
+        elif ano[i] is not None and hi[i] - lo[i] < ancho * a[i - 1] and c > hi[i] and c >= ano[i] * (1 - cerca / 100):
+            techo = c
+        w.append(0.0 if techo is None else 1.0)
+    return w
+
+
 def meridian(v, n, ent, media, stop):
     """Impulso medido contra lo que suele moverse el activo (OpenTape, nekt0). Entra si es fuerte y sale cuando se acaba o pierde la media."""
     c, out, dentro = [b[4] for b in v], [], None
@@ -182,6 +211,10 @@ def pesos(p, v, anual, alza, w=None):
         pass  # la rotación compara unos activos con otros: llega ya calculada
     elif f == "meridian":
         w = meridian(v, p["n"], p["ent"], p["media"], p["stop"])
+    elif f == "retroceso":
+        w = retroceso(v, p["n"], p["k"], p["media"])
+    elif f == "contraccion":
+        w = contraccion(v, p["n"], p["ancho"], p["cerca"], p["k"])
     elif f == "ruptura":
         w = torneo.ruptura(v, p["ent"], p["sal"], p["media"], 14 if p["k"] else 0, p["k"])
     elif f == "cruce":
@@ -298,7 +331,7 @@ class Investigador:
     def __init__(self, carpeta, sim):
         self.carpeta, self.sim, self.archivo = carpeta, sim, os.path.join(carpeta, "pruebas.json")
         self.lock, self.m, self.error, self.estado_txt, self.cargado = threading.RLock(), {}, None, "Preparando", 0
-        self.aper, self.rango, self.rui, self.sal, self.rep, self.oro, self.api = {}, {}, {}, {}, {}, {}, lambda: None
+        self.aper, self.rango, self.rui, self.sal, self.rep, self.dia, self.api = {}, {}, {}, {}, {}, {}, lambda: None
         self.z, self.base, self.despertar = random.Random(), {}, threading.Event()
         self.e = {"buscando": True, "mercados": {}}
         try:
@@ -501,8 +534,12 @@ class Investigador:
                     x = self.e["mercados"][k].get("repetido")
                     if self.rep.get(k, {}).get("pedido") or k not in self.rep and self.e["buscando"] and (not x or time.time() - x["t"] > SEMANA or k == "Bolsa" and not self.e["mercados"][k].get("agresiva")):
                         self._repetido(k)
-                if self.e["buscando"] and not self.e.get("oro") and not self.oro and self.api():  # prueba nueva: corre sola una vez
-                    self.accion("pr_oro")
+                if self.e.pop("oro", None):  # la 1.31 la guardaba aparte; se repite con el cálculo común
+                    self.guardar()
+                if self.e["buscando"] and self.api() and not any("avance" in x for x in self.dia.values()):  # las nuevas corren solas, de una en una
+                    q = next((q for q in INTRADIA if q not in self.e.get("intradia", {}) and q not in self.dia), None)
+                    if q:
+                        self.accion("pr_dia_" + q)
                 toca = None
                 for k in self.m:
                     M = self.e["mercados"][k]
@@ -524,16 +561,16 @@ class Investigador:
             self.despertar.wait(30)
             self.despertar.clear()
 
-    def _oro(self):
+    def _intradia(self, k):
         try:
-            r = oro.correr(self.api(), lambda x: self.oro.update(avance=min(1, x)))
+            r = intradia.correr(self.api(), INTRADIA[k], lambda x: self.dia.update({k: {"avance": min(1, x)}}))
             with self.lock:
-                self.e["oro"] = r
+                self.e.setdefault("intradia", {})[k] = r
             self.guardar()
-            self.oro = {}
+            self.dia.pop(k, None)
         except Exception as x:
             traceback.print_exc()
-            self.oro = {"error": str(x)}
+            self.dia[k] = {"error": str(x)}
 
     def _apertura(self):
         try:
@@ -632,12 +669,13 @@ class Investigador:
                 self.rango = {"avance": 0}
                 threading.Thread(target=self._rango, daemon=True).start()
             return
-        if a == "pr_oro":
+        if a in ("pr_dia_oro", "pr_dia_vela"):
+            k = a[7:]
             if not self.api():
                 raise ValueError("primero conecta Alpaca en Opciones")
-            if "avance" not in self.oro:
-                self.oro = {"avance": 0}
-                threading.Thread(target=self._oro, daemon=True).start()
+            if "avance" not in self.dia.get(k, {}):
+                self.dia[k] = {"avance": 0}
+                threading.Thread(target=self._intradia, args=(k,), daemon=True).start()
             return
         if a == "pr_apertura":
             if not self.api():
@@ -676,7 +714,7 @@ class Investigador:
             fin = M["finalistas"]
             out["rango"] = {**self.rango, "r": self.e.get("rango")} if k == "Bolsa" else None
             out["ruido"] = {**self.rui, "r": self.e.get("ruido")} if k == "Bolsa" else None
-            out["oro"] = {**self.oro, "r": self.e.get("oro")} if k == "Bolsa" else None
+            out["intradia"] = {q: {**self.dia.get(q, {}), "titulo": g.TITULO, "r": self.e.get("intradia", {}).get(q)} for q, g in INTRADIA.items()} if k == "Bolsa" else None
             out["apertura"] = {**self.aper, "r": self.e.get("apertura")} if k == "Bolsa" else None
             out["agresivas"] = self.e.get("agresivas") if k == "Bolsa" else None
             out["repetido"] = {**self.rep.get(k, {}), "r": M.get("repetido"), "ag": M.get("agresiva"), "usa": self.sim.regla_acciones()}

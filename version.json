@@ -1,28 +1,30 @@
 {
- "version": "1.31.0",
+ "version": "1.32.0",
  "notas": [
-  "Página nueva, Actualizaciones online: guarda enlaces desde el teléfono o la PC y mira qué salió de cada uno",
-  "Pruebas, Bolsa: la estrategia del oro del reel, con siete años de precios. Solo mide, no compra"
+  "Actualizaciones online: cada análisis tiene su botón Aplicar. Las estrategias abren una cuenta de práctica de 100 dólares",
+  "Pruebas: la estrategia de una vela al día y dos ideas nuevas en la búsqueda, retroceso a la media y contracción"
  ],
  "archivos": {
   "LEEME.txt": "74bff901aa4224d16a7dfc21317cb4cec0f19c7d2d45488ddc4cb4fdc5ce5ca2",
   "acciones.py": "05c33399398c56d50a9de23acfe367ad316dded151b76ff3be71024af7738557",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "7b78a3397d2aa807a39260bcf66e34c29fa6610a4217233e44f21e3be9dd08a1",
-  "analisis.py": "3a15090594a8c2c9f28908275b1e971620a870c45b1291676224e0cfee106eb8",
+  "analisis.py": "1b8726d7deb7f80416f257c8e98dd6d8eb07ff2a5653b70965cffcf5dabb9b2d",
   "apertura.py": "492feeb5f636eed46bb2ea6412e4fcf1c1ae81627d0be3a5bc4a55eb9afa86bb",
   "avisos.py": "02d1c58123db751981e7ea502ac7943b4049bfe9bc74b476a287c408c0ba6553",
-  "bot.py": "206633adfec0adf277c8cbf2a25fbf0a55a0010ba1872bc36d8666826fdd6251",
+  "bot.py": "08b09d9e1c49fcc97b21a32dfd554128ab264cbcda61e60769bec0f91acfa802",
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
   "daytrading.py": "821b6deedd4d733c1c3c3bd1993bc17d77a45b2720c696a0950b896c16ac488b",
-  "enlaces.py": "1c7867481a06a793aa7f43a5cc47465c011028252e24c07ba82eeca2ce286dcd",
+  "enlaces.py": "7c18d4553698bb939707f7bc47c8202233499674a6c466ef84782242818f7ece",
   "escalper.py": "ece24504a79f9ec836ef86134b8c28554b39d9bccc8cf91b6178ece6e51087d6",
-  "investigador.py": "c686ead9bc1233f627aee76b6aa13306a426564297f911c2d9de2a418610d5d3",
+  "intradia.py": "5aee390dddd6df12edb758dfb6a4597dd41751aa65d69bb0d8408b4038811e69",
+  "investigador.py": "a77ebc70e9221a3105298bdbf00873a10352d38b8cea07cbaaa7bd262c616c04",
   "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
   "motor.py": "e2bf68394314d160e8ce7cee900c89ce67920b0ddc537488f1447f484730c407",
   "noticias.py": "f1b7e855cb8c49c3c31bc4d241e149bf802bc7b11cf45cb4da5b7008bad577e2",
   "opciones.py": "b0d07e74cac35e17acfc37ae5c36e0fecd07906710b7fcf2e9cba4db9b78f89a",
-  "oro.py": "0b4f2c85da1881742f96a5b0b1edfacf910e901257c575d46d031fa24e9a8ca3",
+  "oro.py": "66261d33a4b4153404349385abde6e8f65ba1bc8b2c3e2cf0ec884d8ffa31e95",
+  "practicas.py": "0714f753e32229974290e063337c7575db8af4131c686cecb22607043c5af4ce",
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "rango_ny.py": "4e1ab1bebcb90bc1d670a6cb22260ca939b96e93a2e4ab57577c233f7d857e95",
   "reinicio.py": "8db0957e5ffd9bfcea99e7a3aab6a819f29a1a45ce7deb5121c477568b29bbb8",
@@ -35,8 +37,9 @@
   "telefono.py": "1741f718c56bb6dea1346b1806ce2c1db5315a2ea2a556fecabaaa1694b4ed48",
   "torneo.py": "b886899a61b496f6da30107f670575dc59187c37c080b1583b429e106edb96c9",
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
+  "vela.py": "d58a173401c13663dda6e7c6acbec2edd5408089b2f238740a0b2ac447964305",
   "web/fuentes.html": "f78bd402939c2f63cc4df670799199bab13e7f354504d816e7141a75f9b482a4",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "e76ac7da579746143a5960fa50840aa5bcd958c81919e8b373bac1d04515fb80"
+  "web/index.html": "d495973adcae0847731245959ee030fa307d09b3ec237337005948987b1f3e82"
  }
 }
