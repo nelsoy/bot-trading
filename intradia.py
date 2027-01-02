@@ -1,6 +1,7 @@
 """Lo común de las estrategias de un día sacadas de videos: precios, salida, prueba con años pasados y medida.
 
-Cada estrategia es un módulo con TITULO, SIMBOLOS, MARCO, ANOS, DESDE (minuto de Nueva York) y operacion(velas del día, costo)."""
+Cada estrategia es un módulo con TITULO, SIMBOLOS, MARCO, ANOS, DESDE (minuto de Nueva York) y operacion(velas del día, costo).
+Si además tiene zonas(velas de un día con volumen), operacion recibe también las del día anterior."""
 import time
 from datetime import date, datetime, timedelta, timezone
 
@@ -11,17 +12,31 @@ COSTO, MINIMO = 0.0001, 0.0005  # por lado; stop más corto que se acepta
 MARCOS = {"1Min": 1, "5Min": 5}
 
 
-def sesiones(filas, desde=570):
-    """{día: [(minuto de Nueva York, a, m, n, c)]} hasta las 16:00. filas: (iso UTC, a, m, n, c)."""
+def sesiones(filas, desde=570, volumen=False):
+    """{día: [(minuto de Nueva York, a, m, n, c)]} hasta las 16:00, con volumen al final si se pide. filas: (iso UTC, a, m, n, c, volumen)."""
     out, des = {}, {}
-    for t, o, h, l, c in filas:
+    for t, o, h, l, c, *q in filas:
         d = t[:10]
         if d not in des:
             des[d] = 240 if _verano(date.fromisoformat(d)) else 300
         m = int(t[11:13]) * 60 + int(t[14:16]) - des[d]
         if desde <= m < 960:
-            out.setdefault(d, []).append((m, o, h, l, c))
+            out.setdefault(d, []).append((m, o, h, l, c, *q) if volumen else (m, o, h, l, c))
     return out
+
+
+def dias(e, filas):
+    """[(día, velas, zonas del día anterior o None)] para la estrategia e."""
+    ses = sesiones(filas, e.DESDE)
+    fechas, zonas = sorted(ses), {}
+    if hasattr(e, "zonas"):
+        con = sesiones(filas, 570, True)
+        zonas = {hoy: e.zonas(con.get(ayer, [])) for ayer, hoy in zip(fechas, fechas[1:])}
+    return [(f, ses[f], zonas.get(f)) for f in fechas]
+
+
+def opera(e, v, z, costo=None):
+    return e.operacion(v, COSTO if costo is None else costo, **({"z": z} if hasattr(e, "zonas") else {}))
 
 
 def girar(v, lado):
@@ -53,7 +68,7 @@ def descargar(api, sim, marco, ini, fin, avance=lambda x: None):
     while True:
         d = api.pedir(opciones.DATOS, "/v2/stocks/bars", symbols=sim, timeframe=marco, start=ini.strftime("%Y-%m-%dT%H:%M:%SZ"), end=fin.strftime("%Y-%m-%dT%H:%M:%SZ"),
                       adjustment="split", feed="sip", limit=10000, **({"page_token": pag} if pag else {}))
-        datos += [(b["t"], b["o"], b["h"], b["l"], b["c"]) for b in (d.get("bars") or {}).get(sim) or [] if "12:00" <= b["t"][11:16] < "21:00"]
+        datos += [(b["t"], b["o"], b["h"], b["l"], b["c"], b.get("v", 0)) for b in (d.get("bars") or {}).get(sim) or [] if "12:00" <= b["t"][11:16] < "21:00"]
         if datos:
             avance((datetime.fromisoformat(datos[-1][0].replace("Z", "+00:00")) - ini) / (fin - ini))
         pag = d.get("next_page_token")
@@ -67,10 +82,10 @@ def correr(api, e, avance):
     fin = datetime.now(timezone.utc) - timedelta(minutes=20)
     ini, filas = fin - timedelta(days=365 * e.ANOS), []
     for k, s in enumerate(e.SIMBOLOS):
-        ses = sesiones(descargar(api, s, e.MARCO, ini, fin, lambda f: avance((k + f) / len(e.SIMBOLOS))), e.DESDE)
-        fechas = sorted(ses)
+        ses = dias(e, descargar(api, s, e.MARCO, ini, fin, lambda f: avance((k + f) / len(e.SIMBOLOS))))
+        fechas = [d[0] for d in ses]
         corte = fechas[int(len(fechas) * 0.7)]
         for nom, costo in (("con costos", COSTO), ("sin costos", 0)):
-            r = [(f, x["r"]) for f in fechas if (x := e.operacion(ses[f], costo))]
+            r = [(f, x["r"]) for f, v, z in ses if (x := opera(e, v, z, costo))]
             filas.append({"sim": s, "caso": nom, "dias": len(fechas), "todo": resumen([x for _, x in r]), "antes": resumen([x for f, x in r if f < corte]), "reciente": resumen([x for f, x in r if f >= corte])})
     return {"t": time.time(), "filas": filas, "desde": fechas[0], "corte": corte, "hasta": fechas[-1]}

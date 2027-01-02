@@ -5,6 +5,7 @@ import threading, time, traceback
 from datetime import date, datetime, timedelta, timezone
 
 import intradia
+from enlaces import clave
 
 CAPITAL, RIESGO = 100.0, 1.0  # dólares al empezar y % de la cuenta que arriesga en cada operación
 
@@ -20,6 +21,9 @@ def anotar(c, f, sim, x):
 class Practicas:
     def __init__(self, enlaces, reglas, api):
         self.enl, self.reglas, self.api, self.error, self.despertar = enlaces, reglas, api, None, threading.Event()
+        for x in enlaces.hechos.values():  # lo que el usuario pidió y ya está construido empieza solo
+            if x.get("prueba") in reglas and enlaces.e["pedidos"].pop(clave(x["url"]), None):
+                self.poner(x["prueba"], True)
 
     def poner(self, k, si):
         if k not in self.reglas:
@@ -43,12 +47,14 @@ class Practicas:
                 continue
             g, ini = self.reglas[k], date.fromisoformat(c["hasta"]) + timedelta(days=1)
             sim = g.SIMBOLOS[0]
+            if hasattr(g, "zonas"):  # necesita también el día de bolsa anterior
+                ini -= timedelta(days=6)
             b = intradia.descargar(self.api(), sim, g.MARCO, datetime(ini.year, ini.month, ini.day, tzinfo=timezone.utc), min(ahora - timedelta(minutes=16), datetime(ultimo.year, ultimo.month, ultimo.day, 23, 59, tzinfo=timezone.utc)))
             with self.enl.lock:
-                for f, v in sorted(intradia.sesiones(b, g.DESDE).items()):
+                for f, v, z in intradia.dias(g, b):
                     if c["hasta"] < f <= ultimo.isoformat():
                         c["dias"] += 1
-                        x = g.operacion(v)
+                        x = intradia.opera(g, v, z)
                         if x:
                             anotar(c, f, sim, x)
                 c["hasta"] = ultimo.isoformat()

@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, apertura, datos, intradia, motor, oro, rango_ny, repetido, ruido, salidas, torneo, vela
+import agresivo, apertura, datos, intradia, motor, oro, rango_ny, repetido, ruido, salidas, torneo, vela, volumen
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -26,7 +26,7 @@ ESPACIO = {
     "contraccion": {"n": [5, 10, 15], "ancho": [2.5, 3.5, 4.5], "cerca": [5, 10, 20], "k": [2, 3, 4]},
     "rotacion": {"n": [60, 90, 120, 180, 250], "top": [1, 2, 3, 4]},
 }
-INTRADIA = {"vela": vela, "oro": oro}  # estrategias de un día sacadas de videos
+INTRADIA = {"vela": vela, "oro": oro, "volumen": volumen}  # estrategias de un día sacadas de videos
 SOLO = {"rotacion": "Bolsa"}  # familias que solo se prueban en un mercado
 COMUN = {"vol": [0, 15, 25, 40], "reg": [0, 1]}
 ACTUAL = {"Cripto": {"fam": "ruptura", "marco": "6h", "ent": 48, "sal": 24, "media": 200, "k": 3, "vol": 0, "reg": 0},
@@ -669,7 +669,7 @@ class Investigador:
                 self.rango = {"avance": 0}
                 threading.Thread(target=self._rango, daemon=True).start()
             return
-        if a in ("pr_dia_oro", "pr_dia_vela"):
+        if a.startswith("pr_dia_") and a[7:] in INTRADIA:
             k = a[7:]
             if not self.api():
                 raise ValueError("primero conecta Alpaca en Opciones")
