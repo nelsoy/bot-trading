@@ -196,6 +196,7 @@ if __name__ == "__main__":
     OPC = insistir(lambda: Opciones(os.path.join(AQUI, "datos_bot")))
     SIM.bolsa = lambda s, dias: OPC.api.historia(s, dias, OPC.api.reloj()) if OPC.api else None
     ACC = insistir(lambda: Acciones(os.path.join(AQUI, "datos_bot"), OPC))
+    SIM.regla_acciones = lambda: ACC.e["cfg"]["perfil"]
     INV = insistir(lambda: Investigador(os.path.join(AQUI, "datos_bot"), SIM))
     threading.Thread(target=SIM.ciclo, daemon=True).start()
     threading.Thread(target=INV.ciclo, daemon=True).start()

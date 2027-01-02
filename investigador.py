@@ -499,7 +499,7 @@ class Investigador:
                     self._cargar()
                 for k in self.m:
                     x = self.e["mercados"][k].get("repetido")
-                    if self.rep.get(k, {}).get("pedido") or k not in self.rep and self.e["buscando"] and (not x or time.time() - x["t"] > SEMANA):
+                    if self.rep.get(k, {}).get("pedido") or k not in self.rep and self.e["buscando"] and (not x or time.time() - x["t"] > SEMANA or k == "Bolsa" and not self.e["mercados"][k].get("agresiva")):
                         self._repetido(k)
                 toca = None
                 for k in self.m:
@@ -568,6 +568,11 @@ class Investigador:
             r = repetido.correr(a.fechas, cand, self.base[k]["actual"], self.base[k]["mantener"], a.anual, a.costo)
             with self.lock:
                 self.e["mercados"][k]["repetido"] = r
+            if k == "Bolsa":
+                h = self.sim.bolsa(torneo.BOLSA + agresivo.LISTA, 3900)
+                g = agresivo.examen(a.fechas, {s: h[s] for s in torneo.BOLSA}, {s: h[s] for s in agresivo.LISTA})
+                with self.lock:
+                    self.e["mercados"][k]["agresiva"] = g
             self.guardar()
             del self.rep[k]
         except Exception as x:
@@ -653,7 +658,7 @@ class Investigador:
             out["ruido"] = {**self.rui, "r": self.e.get("ruido")} if k == "Bolsa" else None
             out["apertura"] = {**self.aper, "r": self.e.get("apertura")} if k == "Bolsa" else None
             out["agresivas"] = self.e.get("agresivas") if k == "Bolsa" else None
-            out["repetido"] = {**self.rep.get(k, {}), "r": M.get("repetido")}
+            out["repetido"] = {**self.rep.get(k, {}), "r": M.get("repetido"), "ag": M.get("agresiva"), "usa": self.sim.regla_acciones()}
             out.update(k=k, ronda=M["ronda"], total=M["ronda"] * RONDA + M["en_ronda"], cortes=[c * 86400 for c in M["cortes"]], examenes=M["examenes"],
                        estables=sum(x["buenos"] >= 3 and x["nota"] > 0 and x["compras"] >= 40 for x in P), aprobadas=sum(f["etapa"] == "aprobada" for f in fin),
                        finalistas=[self._fila(f) for f in fin], pruebas=[self._fila(x) for x in sel[:40]], historia=M["historia"][:6])

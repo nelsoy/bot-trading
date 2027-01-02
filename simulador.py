@@ -42,7 +42,7 @@ class Simulador:
         self.cot, self.error, self.ultimo_ok = {}, None, None
         self.lab = {"estado": "vacio", "avance": 0, "filas": [], "error": None}
         self.red6 = threading.Lock()  # las velas de 6 h las comparten el torneo y las pruebas
-        self.scal, self.torn, self.bolsa = dict(self.lab), dict(self.lab), None
+        self.scal, self.torn, self.bolsa, self.regla_acciones = dict(self.lab), dict(self.lab), None, lambda: None
         try:
             with open(self.archivo, encoding="utf-8") as f:
                 self.e = json.load(f)

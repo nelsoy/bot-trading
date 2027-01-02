@@ -1,9 +1,9 @@
 """Reglas agresivas de Acciones y Opciones, y su medición con años pasados. Solo cuentas simuladas."""
-import math
+import math, time
 from datetime import date
 from statistics import NormalDist
 
-import motor, opciones, torneo, trader
+import motor, opciones, repetido, torneo, trader
 
 # 40 empresas grandes y muy negociadas. Se eligieron hoy: en años pasados eso infla los resultados.
 LISTA = ("AAPL MSFT NVDA AMZN GOOGL META AVGO TSLA AMD NFLX ORCL CRM ADBE QCOM MU INTC PLTR UBER JPM BAC GS V MA C WMT COST HD MCD NKE DIS "
@@ -67,6 +67,20 @@ def senal(v, r):
 
 
 # ---- medición con años pasados ----
+def examen(fechas, etf, lista):
+    """La regla de Acciones en las ventanas del examen repetido, con las empresas que vigila y con fondos amplios."""
+    dia = lambda f: date.fromisoformat(f).toordinal() - 719163  # días desde 1970, como las fechas de Pruebas
+    solo = lambda v: {dia(b[5]): b[4] / a[4] - 1 for a, b in zip(v, v[1:])}
+    out, spy = {"t": time.time()}, solo(etf["SPY"])
+    for k, ser in (("lista", lista), ("fondos", etf)):
+        ser, base = {s: v for s, v in ser.items() if len(v) > 300}, {}
+        for v in ser.values():
+            for d, x in solo(v).items():
+                base.setdefault(d, []).append(x)
+        out[k] = {**repetido.fija(fechas, {dia(d): x for d, x in rotacion(ser)}, {d: sum(x) / len(x) for d, x in base.items()}, spy, 252), "n": len(ser)}
+    return out
+
+
 def rotacion(series, plazas=4, k=3.0, costo=0.0005):
     """Rendimiento diario. Decide con el cierre del último día de la semana y compra en la apertura siguiente."""
     fechas = sorted({b[5] for v in series.values() for b in v})
