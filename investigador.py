@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, apertura, datos, motor, rango_ny, repetido, ruido, salidas, torneo
+import agresivo, apertura, datos, motor, oro, rango_ny, repetido, ruido, salidas, torneo
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -298,7 +298,7 @@ class Investigador:
     def __init__(self, carpeta, sim):
         self.carpeta, self.sim, self.archivo = carpeta, sim, os.path.join(carpeta, "pruebas.json")
         self.lock, self.m, self.error, self.estado_txt, self.cargado = threading.RLock(), {}, None, "Preparando", 0
-        self.aper, self.rango, self.rui, self.sal, self.rep, self.api = {}, {}, {}, {}, {}, lambda: None
+        self.aper, self.rango, self.rui, self.sal, self.rep, self.oro, self.api = {}, {}, {}, {}, {}, {}, lambda: None
         self.z, self.base, self.despertar = random.Random(), {}, threading.Event()
         self.e = {"buscando": True, "mercados": {}}
         try:
@@ -501,6 +501,8 @@ class Investigador:
                     x = self.e["mercados"][k].get("repetido")
                     if self.rep.get(k, {}).get("pedido") or k not in self.rep and self.e["buscando"] and (not x or time.time() - x["t"] > SEMANA or k == "Bolsa" and not self.e["mercados"][k].get("agresiva")):
                         self._repetido(k)
+                if self.e["buscando"] and not self.e.get("oro") and not self.oro and self.api():  # prueba nueva: corre sola una vez
+                    self.accion("pr_oro")
                 toca = None
                 for k in self.m:
                     M = self.e["mercados"][k]
@@ -521,6 +523,17 @@ class Investigador:
                 self.despertar.wait(120)
             self.despertar.wait(30)
             self.despertar.clear()
+
+    def _oro(self):
+        try:
+            r = oro.correr(self.api(), lambda x: self.oro.update(avance=min(1, x)))
+            with self.lock:
+                self.e["oro"] = r
+            self.guardar()
+            self.oro = {}
+        except Exception as x:
+            traceback.print_exc()
+            self.oro = {"error": str(x)}
 
     def _apertura(self):
         try:
@@ -619,6 +632,13 @@ class Investigador:
                 self.rango = {"avance": 0}
                 threading.Thread(target=self._rango, daemon=True).start()
             return
+        if a == "pr_oro":
+            if not self.api():
+                raise ValueError("primero conecta Alpaca en Opciones")
+            if "avance" not in self.oro:
+                self.oro = {"avance": 0}
+                threading.Thread(target=self._oro, daemon=True).start()
+            return
         if a == "pr_apertura":
             if not self.api():
                 raise ValueError("primero conecta Alpaca en Opciones")
@@ -656,6 +676,7 @@ class Investigador:
             fin = M["finalistas"]
             out["rango"] = {**self.rango, "r": self.e.get("rango")} if k == "Bolsa" else None
             out["ruido"] = {**self.rui, "r": self.e.get("ruido")} if k == "Bolsa" else None
+            out["oro"] = {**self.oro, "r": self.e.get("oro")} if k == "Bolsa" else None
             out["apertura"] = {**self.aper, "r": self.e.get("apertura")} if k == "Bolsa" else None
             out["agresivas"] = self.e.get("agresivas") if k == "Bolsa" else None
             out["repetido"] = {**self.rep.get(k, {}), "r": M.get("repetido"), "ag": M.get("agresiva"), "usa": self.sim.regla_acciones()}

@@ -32,11 +32,12 @@ def insistir(f, veces=20):
 
 
 def _modulos():
-    global actualizar, avisos, Acciones, DayTrading, Escalper, Investigador, Maquina, Noticias, Opciones, Reinicio, Resultados, Simulador, Telefono
+    global actualizar, avisos, Acciones, DayTrading, Enlaces, Escalper, Investigador, Maquina, Noticias, Opciones, Reinicio, Resultados, Simulador, Telefono
     import actualizar
     import avisos
     from acciones import Acciones
     from daytrading import DayTrading
+    from enlaces import Enlaces
     from escalper import Escalper
     from investigador import Investigador
     from maquina import Maquina
@@ -122,6 +123,8 @@ class Panel(BaseHTTPRequestHandler):
                                     ESC.grafico(q.get("k", "control"), q.get("sim", "QQQ"), q.get("dia", ""), int(q.get("mover", 0))))
             except Exception as x:
                 return self._enviar(503, {"error": str(x)})
+        if self.path == "/api/enlaces" and self._permitido():
+            return self._enviar(200, {**ENL.resumen(), "pruebas": {"oro": INV.e.get("oro")}})
         if self.path == "/api/noticias" and self._permitido():
             return self._enviar(200, NOT.resumen())
         if self.path.startswith("/api/pruebas") and self._permitido():
@@ -147,6 +150,8 @@ class Panel(BaseHTTPRequestHandler):
                 if self._remoto():
                     raise ValueError("eso solo se cambia desde la PC")
                 TEL.conectar() if d["accion"] == "tel_conectar" else TEL.quitar()
+            elif str(d.get("accion")).startswith("en_"):
+                ENL.accion(d["accion"], d, self._remoto())
             elif d.get("accion") == "todo_cero":
                 REI.todo(d.get("capital"))
             elif str(d.get("accion")).startswith("op_"):
@@ -208,6 +213,7 @@ if __name__ == "__main__":
     DAY = insistir(lambda: DayTrading(os.path.join(AQUI, "datos_bot"), OPC))
     threading.Thread(target=DAY.ciclo, daemon=True).start()
     ESC = insistir(lambda: Escalper(os.path.join(AQUI, "datos_bot"), OPC, DAY))
+    ENL = insistir(lambda: Enlaces(os.path.join(AQUI, "datos_bot")))
     REI = insistir(lambda: Reinicio(os.path.join(AQUI, "datos_bot"), SIM, ACC, OPC, DAY, ESC))
     threading.Thread(target=ESC.ciclo, daemon=True).start()
     threading.Thread(target=OPC.ciclo, daemon=True).start()

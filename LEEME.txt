@@ -78,6 +78,9 @@ REGLA PRUDENTE O AGRESIVA
 Opciones y Acciones tienen dos reglas. Se cambian en Ajustes, en Regla.
 La agresiva vigila 40 empresas y puede invertir toda la cuenta simulada.
 
+ACTUALIZACIONES ONLINE
+Guarda ahí enlaces desde el teléfono o la PC.
+
 AVISOS
 La página Avisos muestra cada compra y venta simulada: qué, cuánto invirtió y cuánto ganó o perdió.
 Para recibirlos en Windows, pulsa 'Avisarme también en Windows' y deja el panel abierto.
