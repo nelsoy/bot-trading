@@ -47,8 +47,8 @@ class Practicas:
                 continue
             g, ini = self.reglas[k], date.fromisoformat(c["hasta"]) + timedelta(days=1)
             sim = g.SIMBOLOS[0]
-            if hasattr(g, "zonas"):  # necesita también el día de bolsa anterior
-                ini -= timedelta(days=6)
+            if hasattr(g, "zonas"):  # necesita también días de bolsa anteriores
+                ini -= timedelta(days=6 + 2 * getattr(g, "HISTORIA", 0))
             b = intradia.descargar(self.api(), sim, g.MARCO, datetime(ini.year, ini.month, ini.day, tzinfo=timezone.utc), min(ahora - timedelta(minutes=16), datetime(ultimo.year, ultimo.month, ultimo.day, 23, 59, tzinfo=timezone.utc)))
             with self.enl.lock:
                 for f, v, z in intradia.dias(g, b):

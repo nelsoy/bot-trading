@@ -85,6 +85,7 @@ Escribe ahí el motivo de cada cambio y tus propias notas. Se guarda en datos_bo
 ACTUALIZACIONES ONLINE
 Guarda ahí enlaces desde el teléfono o la PC. Para analizarlos, pídeselo a Claude con el bot abierto.
 El botón Aplicar en práctica abre una cuenta simulada de $100 para esa estrategia. Se anota al cerrar la bolsa.
+Puedes pedirle a Claude que busque él los videos: los suyos salen ahí con la nota «Lo encontró Claude».
 
 AVISOS
 La página Avisos muestra cada compra y venta simulada: qué, cuánto invirtió y cuánto ganó o perdió.

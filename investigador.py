@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, apertura, datos, intradia, motor, oro, rango_ny, repetido, ruido, salidas, torneo, vela, volumen
+import agresivo, apertura, datos, dosvelas, intradia, motor, noche, orb, oro, rango_ny, repetido, ruido, salidas, torneo, vela, volumen
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -16,6 +16,8 @@ ESPACIO = {
     "impulso": {"n": [20, 40, 60, 90, 120, 180, 250]},
     "bandas": {"n": [20, 35, 50, 100], "k": [1, 1.5, 2, 2.5]},
     "rebote": {"n": [2, 3, 5, 14], "bajo": [5, 10, 20, 30], "sale": [5, 10, 20], "media": [100, 200]},
+    "maxayer": {"n": [2, 3, 4], "bajo": [5, 10, 15, 20], "media": [0, 100, 200]},
+    "triple": {"n": [4, 5, 7], "bajo": [25, 30, 35, 40], "sale": [50, 60], "media": [100, 200]},
     "apreton": {"n": [15, 20, 30, 50], "kc": [1, 1.5, 2], "sale": [10, 20, 30]},
     "hueco": {"k": [0.8, 1.2, 1.6, 2], "meta": [1.5, 2, 3], "media": [0, 50, 200]},
     "triangulo": {"n": [15, 24, 36, 60], "sale": [10, 20, 30]},
@@ -26,7 +28,7 @@ ESPACIO = {
     "contraccion": {"n": [5, 10, 15], "ancho": [2.5, 3.5, 4.5], "cerca": [5, 10, 20], "k": [2, 3, 4]},
     "rotacion": {"n": [60, 90, 120, 180, 250], "top": [1, 2, 3, 4]},
 }
-INTRADIA = {"vela": vela, "oro": oro, "volumen": volumen}  # estrategias de un día sacadas de videos
+INTRADIA = {"vela": vela, "oro": oro, "volumen": volumen, "orb": orb, "dosvelas": dosvelas, "noche": noche.TODAS, "noche_roja": noche.ROJAS}  # estrategias de un día sacadas de videos
 SOLO = {"rotacion": "Bolsa"}  # familias que solo se prueban en un mercado
 COMUN = {"vol": [0, 15, 25, 40], "reg": [0, 1]}
 ACTUAL = {"Cripto": {"fam": "ruptura", "marco": "6h", "ent": 48, "sal": 24, "media": 200, "k": 3, "vol": 0, "reg": 0},
@@ -38,7 +40,8 @@ SEMILLAS = [{"fam": "ruptura", "ent": 20, "sal": 10, "media": 0, "k": 2}, {"fam"
             {"fam": "apreton", "n": 20, "kc": 1.5, "sale": 20}, {"fam": "bloque", "k": 2, "meta": 2, "media": 0},
             {"fam": "hueco", "k": 1.2, "meta": 2, "media": 0}, {"fam": "triangulo", "n": 24, "sale": 20}, {"fam": "macd", "r": 12, "l": 26, "media": 200},
             {"fam": "meridian", "n": 6, "ent": 1, "media": 50, "stop": 8}, {"fam": "rotacion", "n": 90, "top": 3}, {"fam": "rotacion", "n": 250, "top": 3},
-            {"fam": "retroceso", "n": 20, "k": 2, "media": 200}, {"fam": "contraccion", "n": 10, "ancho": 3.5, "cerca": 10, "k": 3}]
+            {"fam": "retroceso", "n": 20, "k": 2, "media": 200}, {"fam": "contraccion", "n": 10, "ancho": 3.5, "cerca": 10, "k": 3},
+            {"fam": "maxayer", "n": 2, "bajo": 15, "media": 0}, {"fam": "triple", "n": 5, "bajo": 30, "sale": 50, "media": 200}]
 GUIA = {"Cripto": "BTC-USD", "Bolsa": "SPY"}
 
 
@@ -56,6 +59,8 @@ def nombre(p):
          "triangulo": lambda: f"Triángulo de {p['n']} velas, sale en media {p['sale']}", "macd": lambda: f"MACD {p['r']}/{p['l']} sobre media {p['media']}",
          "meridian": lambda: f"Meridian de {p['n']} velas, entra en {p['ent']}" + (f", media {p['media']}" if p["media"] else "") + (f", stop {p['stop']} %" if p["stop"] else ""),
          "retroceso": lambda: f"Retroceso a la media {p['n']}, sale a {p['k']} ATR, filtro {p['media']}",
+         "maxayer": lambda: f"RSI {p['n']} bajo {p['bajo']}, vende al superar el máximo de ayer" + (f", media {p['media']}" if p["media"] else ""),
+         "triple": lambda: f"Triple RSI {p['n']} bajo {p['bajo']}, vende sobre {p['sale']}, media {p['media']}",
          "contraccion": lambda: f"Contracción de {p['n']} velas bajo {p['ancho']} ATR, a {p['cerca']} % del máximo, sale a {p['k']} ATR",
          "rotacion": lambda: f"Rotación mensual, los {p['top']} más fuertes en {p['n']} días" if p["top"] > 1 else f"Rotación mensual, el más fuerte en {p['n']} días",
          "bloque": lambda: f"Order block de {p['k']} ATR, meta {p['meta']} veces" + (f", media {p['media']}" if p["media"] else "")}[p["fam"]]()
@@ -165,6 +170,30 @@ def contraccion(v, n, ancho, cerca, k):
     return w
 
 
+def rsi(c, n):
+    g = q = 0.0
+    r = []
+    for i in range(len(c)):
+        d = c[i] - c[i - 1] if i else 0
+        g, q = (g * (n - 1) + max(d, 0)) / n, (q * (n - 1) + max(-d, 0)) / n
+        r.append(100 * g / (g + q) if g + q else 50)
+    return r
+
+
+def maxayer(v, n, bajo, media):
+    """RSI corto muy bajo; vende cuando cierra sobre el máximo del día anterior."""
+    c = [b[4] for b in v]
+    r, l = rsi(c, n), torneo.sma(c, media) if media else None
+    return torneo.estados(len(c), lambda i: i > 20 and r[i] < bajo and (l is None or l[i] is not None and c[i] > l[i]), lambda i: c[i] > v[i - 1][2])
+
+
+def triple(v, n, bajo, sale, media):
+    """RSI bajo, tres días seguidos cayendo y que hace tres días no estaba alto, con el precio sobre su media larga."""
+    c = [b[4] for b in v]
+    r, l = rsi(c, n), torneo.sma(c, media)
+    return torneo.estados(len(c), lambda i: i > 20 and l[i] is not None and c[i] > l[i] and r[i] < bajo and r[i] < r[i - 1] < r[i - 2] < r[i - 3] < 60, lambda i: r[i] > sale)
+
+
 def meridian(v, n, ent, media, stop):
     """Impulso medido contra lo que suele moverse el activo (OpenTape, nekt0). Entra si es fuerte y sale cuando se acaba o pierde la media."""
     c, out, dentro = [b[4] for b in v], [], None
@@ -213,6 +242,10 @@ def pesos(p, v, anual, alza, w=None):
         w = meridian(v, p["n"], p["ent"], p["media"], p["stop"])
     elif f == "retroceso":
         w = retroceso(v, p["n"], p["k"], p["media"])
+    elif f == "maxayer":
+        w = maxayer(v, p["n"], p["bajo"], p["media"])
+    elif f == "triple":
+        w = triple(v, p["n"], p["bajo"], p["sale"], p["media"])
     elif f == "contraccion":
         w = contraccion(v, p["n"], p["ancho"], p["cerca"], p["k"])
     elif f == "ruptura":
@@ -240,12 +273,7 @@ def pesos(p, v, anual, alza, w=None):
         d = [math.sqrt(max(0, b - a * a)) if a is not None else 0 for a, b in zip(m, s2)]
         w = torneo.estados(len(c), lambda i: i >= n and c[i] > m[i] + p["k"] * d[i], lambda i: m[i] is None or c[i] < m[i])
     else:
-        g = q = 0.0
-        r, n = [], p["n"]
-        for i in range(len(c)):
-            d = c[i] - c[i - 1] if i else 0
-            g, q = (g * (n - 1) + max(d, 0)) / n, (q * (n - 1) + max(-d, 0)) / n
-            r.append(100 * g / (g + q) if g + q else 50)
+        r = rsi(c, p["n"])
         l, s = torneo.sma(c, p["media"]), torneo.sma(c, p["sale"])
         w = torneo.estados(len(c), lambda i: l[i] is not None and c[i] > l[i] and r[i] <= p["bajo"], lambda i: s[i] is not None and c[i] > s[i] and r[i] > p["bajo"])
     if p["reg"]:

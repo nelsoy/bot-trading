@@ -1,7 +1,8 @@
 """Lo común de las estrategias de un día sacadas de videos: precios, salida, prueba con años pasados y medida.
 
 Cada estrategia es un módulo con TITULO, SIMBOLOS, MARCO, ANOS, DESDE (minuto de Nueva York) y operacion(velas del día, costo).
-Si además tiene zonas(velas de un día con volumen), operacion recibe también las del día anterior."""
+Si además tiene zonas(velas de un día con volumen), operacion recibe también las del día anterior.
+Con HISTORIA, zonas recibe la lista de esos últimos días. Con VOLUMEN, las velas de operacion llevan el volumen al final."""
 import time
 from datetime import date, datetime, timedelta, timezone
 
@@ -27,11 +28,12 @@ def sesiones(filas, desde=570, volumen=False):
 
 def dias(e, filas):
     """[(día, velas, zonas del día anterior o None)] para la estrategia e."""
-    ses = sesiones(filas, e.DESDE)
+    ses = sesiones(filas, e.DESDE, getattr(e, "VOLUMEN", False))
     fechas, zonas = sorted(ses), {}
     if hasattr(e, "zonas"):
         con = sesiones(filas, 570, True)
-        zonas = {hoy: e.zonas(con.get(ayer, [])) for ayer, hoy in zip(fechas, fechas[1:])}
+        n = getattr(e, "HISTORIA", 0)
+        zonas = {hoy: e.zonas([con.get(f, []) for f in fechas[max(0, i - n):i]] if n else con.get(fechas[i - 1], [])) for i, hoy in enumerate(fechas) if i}
     return [(f, ses[f], zonas.get(f)) for f in fechas]
 
 
