@@ -1,12 +1,11 @@
 {
- "version": "1.28.0",
+ "version": "1.29.0",
  "notas": [
-  "Empezar de nuevo: todas las cuentas con la cantidad que elijas, y lo anterior queda guardado en Tus prácticas anteriores",
-  "Inicio más claro: cada cuenta con su riesgo, cuánto puedes perder o ganar y cuándo sabrás si funciona",
-  "Acepta cuentas pequeñas, desde 50 dólares"
+  "Pruebas: examen repetido. Elige la mejor regla solo con el pasado, la prueba en los seis meses siguientes y repite hasta hoy",
+  "Solo mide: no compra nada ni cambia las reglas de tus cuentas"
  ],
  "archivos": {
-  "LEEME.txt": "88a22079e2aab0bc8e6d6f7bbf650befa634f340c57ef526bb521d3ef6f1c8c5",
+  "LEEME.txt": "fdc103b38d1d851d54775b895467329bb554602e5a80dc71a3758b6896ef9ec6",
   "acciones.py": "05c33399398c56d50a9de23acfe367ad316dded151b76ff3be71024af7738557",
   "actualizar.py": "cad5b280cb9d2e02950362d7ffb338ed7a7ce88b224ef2296da5d05484489672",
   "agresivo.py": "4ca004ffd17b94d67edabf65d59cf29a8621bf256696bece43c535f861383d25",
@@ -16,7 +15,7 @@
   "datos.py": "3fb196f5ac568efda4159e0aee95d8f942a185a2aec1e4b13c8d98c244708853",
   "daytrading.py": "821b6deedd4d733c1c3c3bd1993bc17d77a45b2720c696a0950b896c16ac488b",
   "escalper.py": "ece24504a79f9ec836ef86134b8c28554b39d9bccc8cf91b6178ece6e51087d6",
-  "investigador.py": "27416324a46942fbac0a84562228f2b38e135bd9be3cfb90b10f58ea1e15320f",
+  "investigador.py": "59e5c0ed84fae6a4dd9ebc793ccca75fd7d01813e6dd04b70e10e8e060a30cf5",
   "maquina.py": "0c8c23b55ad16703c4a10532b1c567f8d147e5f398157485b1bc746d2f078c1d",
   "motor.py": "e2bf68394314d160e8ce7cee900c89ce67920b0ddc537488f1447f484730c407",
   "noticias.py": "f1b7e855cb8c49c3c31bc4d241e149bf802bc7b11cf45cb4da5b7008bad577e2",
@@ -24,6 +23,7 @@
   "qrcodegen.py": "b089855caf16185c61421ea4927c1b213cf9468940d71fa8ab11ef83662dcc84",
   "rango_ny.py": "4e1ab1bebcb90bc1d670a6cb22260ca939b96e93a2e4ab57577c233f7d857e95",
   "reinicio.py": "8db0957e5ffd9bfcea99e7a3aab6a819f29a1a45ce7deb5121c477568b29bbb8",
+  "repetido.py": "98f9f8f014a7f5a0176c5828e686f82bfdb74d7155695b44265d758df46d222c",
   "resultados.py": "6481811aeeb7796841d6deb038e2592462be6cecdf1e525d11c23cdccefc74e4",
   "ruido.py": "9c8516d8e083d712fe515350a441991518b9549d36cfa4dfb49870e73bba776e",
   "salidas.py": "0e2cda3ab7fea9d5811328740f0c574c31024203b38d895c15de61cccf1ed558",
@@ -34,6 +34,6 @@
   "trader.py": "7a71d05f20772267bf21a16181c4fba5565226ec0956d9e0db9617d727e0626c",
   "web/fuentes.html": "f78bd402939c2f63cc4df670799199bab13e7f354504d816e7141a75f9b482a4",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "7c81701181f06afbd40c8bd7d9f62db384bee6c1b250d3cd54a2c4551804bf73"
+  "web/index.html": "a2ae9934f363b1a9133a825074256e902f7f0f71d656e9d2750dc361066f3f8f"
  }
 }

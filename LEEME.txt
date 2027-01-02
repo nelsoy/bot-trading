@@ -69,6 +69,7 @@ Elige una variante para ver cualquier día minuto a minuto, su cuenta desde 2019
 PRUEBAS
 La página Pruebas busca estrategias con precios históricos, aparte de tus tres cuentas.
 No compra nada ni cambia la estrategia que usa el bot.
+El Examen repetido elige la mejor regla conocida solo con precios pasados, la prueba en los seis meses siguientes y repite hasta hoy.
 
 GRÁFICOS
 Usan Lightweight Charts de TradingView (https://www.tradingview.com/), licencia Apache 2.0.

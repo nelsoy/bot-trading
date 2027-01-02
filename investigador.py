@@ -5,7 +5,7 @@ finalistas y, cuantas más se abren, más difícil es aprobar. Después, cada fi
 import csv, hashlib, json, math, os, random, threading, time, traceback
 from datetime import datetime
 
-import agresivo, apertura, datos, motor, rango_ny, ruido, salidas, torneo
+import agresivo, apertura, datos, motor, rango_ny, repetido, ruido, salidas, torneo
 
 RONDA, SEMANA = 250, 7 * 86400
 CALOR = 260  # días de precios que cada activo necesita antes de contar
@@ -298,7 +298,7 @@ class Investigador:
     def __init__(self, carpeta, sim):
         self.carpeta, self.sim, self.archivo = carpeta, sim, os.path.join(carpeta, "pruebas.json")
         self.lock, self.m, self.error, self.estado_txt, self.cargado = threading.RLock(), {}, None, "Preparando", 0
-        self.aper, self.rango, self.rui, self.sal, self.api = {}, {}, {}, {}, lambda: None
+        self.aper, self.rango, self.rui, self.sal, self.rep, self.api = {}, {}, {}, {}, {}, lambda: None
         self.z, self.base, self.despertar = random.Random(), {}, threading.Event()
         self.e = {"buscando": True, "mercados": {}}
         try:
@@ -497,6 +497,10 @@ class Investigador:
                 if not self.m or time.time() - self.cargado > 6 * 3600:
                     self.error = None
                     self._cargar()
+                for k in self.m:
+                    x = self.e["mercados"][k].get("repetido")
+                    if self.rep.get(k, {}).get("pedido") or k not in self.rep and self.e["buscando"] and (not x or time.time() - x["t"] > SEMANA):
+                        self._repetido(k)
                 toca = None
                 for k in self.m:
                     M = self.e["mercados"][k]
@@ -551,6 +555,25 @@ class Investigador:
             traceback.print_exc()
             self.rui = {"error": str(x)}
 
+    def _repetido(self, k):
+        """Solo mide, con reglas ya conocidas: no toca la búsqueda ni a las finalistas."""
+        self.estado_txt = f"Repitiendo el examen de {k}"
+        try:
+            a, marcos = self.m[k], ["1d", "6h"] if k == "Cripto" else ["1d"]
+            P = [ACTUAL[k]] + [{**s, "marco": q, "vol": 0, "reg": 0} for s in SEMILLAS if SOLO.get(s["fam"], k) == k for q in marcos if s["fam"] != "rotacion" or q == "1d"]
+            cand = {}
+            for i, p in enumerate(P):
+                self.rep[k] = {"avance": i / len(P)}
+                cand[clave(p)] = (nombre(p), *a.diario(p))
+            r = repetido.correr(a.fechas, cand, self.base[k]["actual"], self.base[k]["mantener"], a.anual, a.costo)
+            with self.lock:
+                self.e["mercados"][k]["repetido"] = r
+            self.guardar()
+            del self.rep[k]
+        except Exception as x:
+            traceback.print_exc()
+            self.rep[k] = {"error": str(x)}
+
     def _salidas(self):
         try:
             r = salidas.correr()
@@ -564,6 +587,14 @@ class Investigador:
 
     # ---- panel ----
     def accion(self, a):
+        if a in ("pr_repetir_Cripto", "pr_repetir_Bolsa"):
+            k = a.split("_")[2]
+            if k not in self.m:
+                raise ValueError("los precios todavía se están cargando")
+            if "avance" not in self.rep.get(k, {}):
+                self.rep[k] = {"pedido": True, "avance": 0}
+                self.despertar.set()
+            return
         if a == "pr_salidas":
             if not self.sal.get("corre"):
                 self.sal = {"corre": True}
@@ -622,6 +653,7 @@ class Investigador:
             out["ruido"] = {**self.rui, "r": self.e.get("ruido")} if k == "Bolsa" else None
             out["apertura"] = {**self.aper, "r": self.e.get("apertura")} if k == "Bolsa" else None
             out["agresivas"] = self.e.get("agresivas") if k == "Bolsa" else None
+            out["repetido"] = {**self.rep.get(k, {}), "r": M.get("repetido")}
             out.update(k=k, ronda=M["ronda"], total=M["ronda"] * RONDA + M["en_ronda"], cortes=[c * 86400 for c in M["cortes"]], examenes=M["examenes"],
                        estables=sum(x["buenos"] >= 3 and x["nota"] > 0 and x["compras"] >= 40 for x in P), aprobadas=sum(f["etapa"] == "aprobada" for f in fin),
                        finalistas=[self._fila(f) for f in fin], pruebas=[self._fila(x) for x in sel[:40]], historia=M["historia"][:6])
