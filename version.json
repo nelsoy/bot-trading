@@ -1,9 +1,8 @@
 {
- "version": "1.36.0",
+ "version": "1.37.0",
  "notas": [
-  "Equipo de trading: el bot sigue solo las reglas de tus skills con 40 empresas, en una cuenta simulada de $100.",
-  "Calendario en Noticias con las próximas fechas de la Fed, la inflación y el empleo.",
-  "Calculadora en Inicio, en Más: cuánto comprar según lo que aceptas perder."
+  "Indicador en Inicio y en Mis cuentas: te dice si hay alguna operación abierta ahora, en qué cuenta y cuánto va ganando o perdiendo.",
+  "Ahora también cuenta Day trading y Scalping, que antes no salían en Todo."
  ],
  "archivos": {
   "LEEME.txt": "fba3ae164beec6e95be48e56ce02abdc886a612efbf68f97747638120e32ae09",
@@ -48,6 +47,6 @@
   "volumen.py": "97cd0eaba47a79f568e676eb6f5bb7a6a516df5711e7115c37cb476c45c44534",
   "web/fuentes.html": "f78bd402939c2f63cc4df670799199bab13e7f354504d816e7141a75f9b482a4",
   "web/graficos.html": "5845aa35bb7bd34542afe3b9da85e451e3cbc0cc0c239b195810432bff996067",
-  "web/index.html": "4bddf49d88ebd86c48b170afa34af9a2285775d72f4ff8dbdb1e8f47cedddebb"
+  "web/index.html": "ff34991a1787b0b2a360c7e569ab496135f546cc2458d1252ea6a4db58724ec6"
  }
 }
